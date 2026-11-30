@@ -44,6 +44,14 @@ module.exports = (pool) => {
     require('./participaciones')(pool)
   );
 
+    /**
+   * Aprobaciones del Comité de Ética (D27).
+   */
+  router.use(
+    '/estudios/:idEstudio/protocolos',
+    require('./protocolos')()
+  );
+
   /**
    * Documentos de consentimiento.
    */

@@ -706,6 +706,7 @@ module.exports = {
   registrar,
   listar,
   registrarEvento,
+  extensionReal,
   TIPOS,
   EVENTOS,
 };
