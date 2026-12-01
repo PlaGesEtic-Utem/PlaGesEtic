@@ -70,10 +70,20 @@ async function guardar(idEstudio, idUsuario, p, idOtorgante, fechaFin, idExisten
   return rows[0].id_membresia;
 }
 
+/** H-21: cambia solo los cinco permisos de una membresía; las fechas quedan como estaban. */
+async function actualizarPermisos(idMembresia, p, idOtorgante) {
+  await db.query(
+    `UPDATE security_schema.membresia_estudio
+        SET puede_consultar = $1, puede_cargar = $2, puede_modificar = $3, puede_descargar = $4, puede_exportar = $5,
+            id_otorgante = $6
+      WHERE id_membresia = $7`,
+    [p.puede_consultar, p.puede_cargar, p.puede_modificar, p.puede_descargar, p.puede_exportar, idOtorgante, idMembresia]);
+}
+
 async function revocar(idMembresia) {
   await db.query(
     `UPDATE security_schema.membresia_estudio SET fecha_fin = CURRENT_DATE - 1
       WHERE id_membresia = $1 AND (fecha_fin IS NULL OR fecha_fin >= CURRENT_DATE)`, [idMembresia]);
 }
 
-module.exports = { listar, obtener, buscarPorUsuario, usuarioParaMembresia, responsableDelEstudio, guardar, revocar };
+module.exports = { listar, obtener, buscarPorUsuario, usuarioParaMembresia, responsableDelEstudio, guardar, revocar, actualizarPermisos };

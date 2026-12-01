@@ -6,7 +6,9 @@
  *  - Toda membresía incluye puede_consultar.
  *  - Si la cuenta tiene fecha de término, la membresía no puede durar más que la cuenta.
  *  - El responsable del estudio no puede perder su propia membresía.
- */
+ * - H-21 ACT 91: los permisos de una membresia vigente se pueden cambiar sin revocarla,
+  * salvo los del responsable del estudio.
+*/
 const repo = require('../repositories/membresiasRepository');
 const { ErrorApi, errores } = require('../utils/errores');
 
@@ -70,6 +72,36 @@ async function otorgar(idEstudio, cuerpo, actor) {
   return m;
 }
 
+/** PATCH: los permisos que no vienen en el cuerpo se mantienen como están. */
+function permisosNuevos(actual, cuerpo) {
+  if (!PERMISOS.some((k) => cuerpo[k] !== undefined)) {
+    throw errores.solicitudInvalida('Indica al menos un permiso para cambiar.');
+  }
+  const p = {};
+  for (const k of PERMISOS) {
+    const v = cuerpo[k] === undefined ? actual[k] : cuerpo[k];
+    if (typeof v !== 'boolean') throw errores.solicitudInvalida(`«${k}» debe ser true o false.`);
+    p[k] = v;
+  }
+  if (!p.puede_consultar) throw errores.solicitudInvalida('Toda membresía incluye «puede_consultar».');
+  return p;
+}
+
+async function actualizarPermisos(idEstudio, idMembresia, cuerpo, actor) {
+  if (!UUID_RE.test(idMembresia)) throw errores.solicitudInvalida('El identificador de la membresía no es válido.');
+  const m = await repo.obtener(idMembresia);
+  if (!m || m.id_estudio !== idEstudio) throw errores.noEncontrado('La membresía no existe en este estudio.');
+  if (!m.vigente) throw conflicto('MEMBRESIA_NO_VIGENTE', 'La membresía ya no está vigente.');
+  if (m.id_usuario === await repo.responsableDelEstudio(idEstudio)) {
+    throw conflicto('RESPONSABLE_DEL_ESTUDIO', 'No se pueden cambiar los permisos del responsable del estudio.');
+  }
+  const p = permisosNuevos(m, cuerpo);
+  await repo.actualizarPermisos(idMembresia, p, actor.id_usuario);
+  const r = await repo.obtener(idMembresia);
+  delete r.id_estudio;
+  return r;
+}
+
 async function revocar(idEstudio, idMembresia) {
   if (!UUID_RE.test(idMembresia)) throw errores.solicitudInvalida('El identificador de la membresía no es válido.');
   const m = await repo.obtener(idMembresia);
@@ -84,4 +116,4 @@ async function revocar(idEstudio, idMembresia) {
   return r;
 }
 
-module.exports = { listar, otorgar, revocar, permisos, fechaFin };
+module.exports = { listar, otorgar, actualizarPermisos, revocar, permisos, permisosNuevos, fechaFin };
