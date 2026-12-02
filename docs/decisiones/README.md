@@ -1,28 +1,26 @@
-# Decisiones de Arquitectura — plaGesEtic
+# Decisiones de arquitectura — plaGesEtic
 
-Esta sección contiene los registros de decisiones de arquitectura (ADR) del proyecto plaGesEtic.
+Registros de decisiones de arquitectura (ADR) del MVP: qué se decidió, por qué, qué alternativas se descartaron y desde cuándo rige. Cuando el código y un documento de diseño no coinciden, manda el ADR vigente.
 
-Los ADR permitirán documentar las principales decisiones técnicas tomadas durante el desarrollo del MVP, incluyendo su contexto, alternativas consideradas y justificación.
+## Índice
 
-## Decisiones registradas
+| ADR | Tema | Versión | Estado |
+| --- | --- | --- | --- |
+| [ADR-001](ADR-001-stack-tecnologico.md) | Stack del MVP: Node.js + Express, PostgreSQL y Docker. | 1.0 | Aceptado. |
+| [ADR-002](ADR-002-decisiones-prototipo-alfa.md) | Decisiones del prototipo Alfa en adelante (D1 a D27): datos obligatorios, ingreso y sesión, consentimientos digitales, seudonimización, auditoría, interfaz, RUT obligatorio, reinscripción después de un retiro y registro de la aprobación del CEC. | 1.7 (23/11/2026) | Aceptadas por bloques entre el 10/10 y el 18/11/2026; el estado de cada decisión está en el encabezado del ADR. D15 (lista del filtro de privacidad) sigue propuesta hasta validarla con la Matriz de seudonimización v3. |
+| [ADR-003](ADR-003-entrega-de-cuentas-nuevas.md) | Cómo se entrega el acceso a una cuenta nueva: quién crea las cuentas, vencimiento de 48 horas de la contraseña temporal y envío por correo. | 1.1 (23/11/2026) | Aceptado en parte el 18/11/2026. Falta definir el dominio de envío y si el correo lleva la contraseña o un enlace de un solo uso. |
 
-| ADR | Decisión | Estado registrado |
-| --- | --- | --- |
-| [ADR-001](ADR-001-stack-tecnologico.md) | Node.js + Express, PostgreSQL y Docker para el MVP. | Aceptado por Benjamín Barrientos, según el registro de origen en Drive. |
-| [ADR-002](ADR-002-decisiones-prototipo-alfa.md) | Decisiones para el prototipo Alfa: correo y teléfono obligatorios, rutas sin prefijo, ingreso y sesión, edición del estudio, frontend, ramas, contacto del participante y consentimientos digitales (subida de archivos, estado vigente y eventos válidos), seudonimización (reidentificación, `ver_identidad`, códigos y filtro de privacidad) y auditoría (quién la consulta, registro previo de acciones sensibles, cadena de huellas y entidades) e interfaz (dónde vive, datos personales en el navegador y mensajes de error). | Propuesto el 10/10/2026; D1, D6, D7 y D8 aceptadas; D9 a D11 aceptadas el 19/10/2026; D12 a D14 aceptadas el 20/10/2026; D15 propuesta; D16 a D19 aceptadas el 21/10/2026. D20 a D22 aceptadas el 26/10/2026. |
+## Dónde se aplica cada decisión reciente (Act. 91)
 
-El ADR conserva la decisión del registro de origen y añade una nota de correspondencia con el DER v3. Los temas pendientes de implementación permanecen en la [especificación técnica](../especificacion-tecnica/Especificacion_Tecnica_v1_0_plaGesEtic.md#9-decisiones-de-arquitectura).
+| Decisión | Dónde quedó en el código |
+| --- | --- |
+| ADR-002 D11: reinscripción después de un retiro | `db/actualizaciones/act91_reinscripcion.sql` (una sola participación **activa** por persona y estudio) y `participacionesService.js`. |
+| ADR-002 D26: RUT obligatorio | `identidadesService.js` (servidor) y el formulario de registro (página). |
+| ADR-002 D27: aprobación del CEC con evidencia | `POST /estudios/:idEstudio/protocolos` y la página «Aprobación del Comité de Ética». |
+| ADR-003: vencimiento de 48 horas y correo | Pendiente (H-02, tanda 2 de la Act. 91). |
 
-## Convención de nombres
+## Convención
 
-Los registros de decisiones de arquitectura utilizarán la siguiente estructura:
-
-`ADR-XXX-nombre-de-la-decision.md`
-
-Ejemplo:
-
-`ADR-001-stack-tecnologico.md`
-
----
-
-> Esta sección será actualizada conforme se definan y validen las decisiones de arquitectura del proyecto.
+- Nombre del archivo: `ADR-XXX-nombre-de-la-decision.md`.
+- Cada cambio sube la versión y anota la fecha y qué cambió en la línea «Versión».
+- Una decisión no se borra: si se reemplaza, se marca como reemplazada y se indica cuál la reemplaza.
