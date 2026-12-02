@@ -37,9 +37,14 @@ const otorgarMembresia = envolver(async (req, res) => {
   res.status(201).json(m);
 });
 
+const actualizarMembresia = envolver(async (req, res) => {
+  req.auditoria.id_registro_afectado = UUID_RE.test(req.params.idMembresia) ? req.params.idMembresia : null;
+  res.json(await membresias.actualizarPermisos(req.params.idEstudio, req.params.idMembresia, req.body || {}, req.usuario));
+});
+
 const revocarMembresia = envolver(async (req, res) => {
   req.auditoria.id_registro_afectado = UUID_RE.test(req.params.idMembresia) ? req.params.idMembresia : null;
   res.json(await membresias.revocar(req.params.idEstudio, req.params.idMembresia));
 });
 
-module.exports = { listar, obtener, crear, actualizar, listarMembresias, otorgarMembresia, revocarMembresia };
+module.exports = { listar, obtener, crear, actualizar, listarMembresias, otorgarMembresia, actualizarMembresia, revocarMembresia };

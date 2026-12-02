@@ -30,7 +30,9 @@ function membresias() {
     requierePermiso({ recurso: 'membresia', accion: 'leer', permisoEstudio: 'puede_consultar' }), c.listarMembresias);
   r.post('/', marcarAuditoria('membresia', 'crear'),
     requierePermiso({ recurso: 'membresia', accion: 'crear', permisoEstudio: 'puede_modificar' }), c.otorgarMembresia);
-  r.delete('/:idMembresia', marcarAuditoria('membresia', 'revocar'),
+    r.patch('/:idMembresia', marcarAuditoria('membresia', 'actualizar'),
+    requierePermiso({ recurso: 'membresia', accion: 'actualizar', permisoEstudio: 'puede_modificar' }), c.actualizarMembresia);
+    r.delete('/:idMembresia', marcarAuditoria('membresia', 'revocar'),
     requierePermiso({ recurso: 'membresia', accion: 'actualizar', permisoEstudio: 'puede_modificar' }), c.revocarMembresia);
   return r;
 }
