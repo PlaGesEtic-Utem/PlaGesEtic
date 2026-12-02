@@ -1611,11 +1611,10 @@
             throw new Error('Decisión inválida.');
           }
 
-          act73ExpGuardar(
-            await api('PATCH',
+          const respuesta = await api('PATCH',
               '/exportaciones/' + encodeURIComponent(id) + '/aprobacion',
-              { decision, motivo })
-          );
+              { decision, motivo });
+            act73ExpGuardar(respuesta.exportacion || respuesta);
           toast('Decisión registrada por la API.', 'ok');
           goProto('d7');
           return;
@@ -2538,6 +2537,412 @@
     }
   }, true);
 
+
+  // ---------- ACT91_CEC_REAL: aprobación ética con API ----------
+  let act91CecCodigo = '';
+  let act91CecAprobaciones = [];
+  const ACT91_CEC_MAX = 10 * 1024 * 1024;
+
+  async function act91CecCargar() {
+    const uuid = uuidDe(act91CecCodigo);
+    if (!uuid) throw new Error('No se encontró el estudio seleccionado.');
+
+    const respuesta = await api(
+      'GET', '/estudios/' + encodeURIComponent(uuid) + '/protocolos'
+    );
+    act91CecAprobaciones = lista(respuesta);
+    S.ceId = act91CecCodigo;
+    goProto('act91cec');
+  }
+
+  async function act91CecAbrir(codigo) {
+    if (!R2.token || S.role !== 'Investigador') {
+      throw new Error('Solo un Investigador autorizado puede registrar aprobaciones.');
+    }
+    if (!uuidDe(codigo)) {
+      throw new Error('Selecciona un estudio válido.');
+    }
+    act91CecCodigo = codigo;
+    await act91CecCargar();
+  }
+
+  const act91CecVistaEstudios = R.c1;
+  R.c1 = () => act91CecVistaEstudios().replace(
+    /(<button class="lnk" data-act="stuEdit" data-id="([^"]+)">Editar<\/button>)/g,
+    '$1 · <button type="button" class="lnk" data-act="act91CecAbrir" data-id="$2">Aprobación CEC</button>'
+  );
+
+  const act91CecVistaEdicion = R.c2;
+  R.c2 = () => act91CecVistaEdicion().replace(
+    'El Director registra la resolución del CEC en el paso siguiente.',
+    'El Investigador autorizado registra la aprobación del CEC con su evidencia en el paso siguiente.'
+  );
+
+  R.act91cec = () => {
+    const estudio = STUDIES.find(s => s.id === act91CecCodigo);
+    if (!estudio) return shell('c1',
+      '<div class="card"><h2>Estudio no disponible</h2></div>');
+
+    const filas = act91CecAprobaciones.map(p => `
+      <tr>
+        <td>${h(p.version)}</td>
+        <td>${h(p.codigo_aprobacion_cec || '—')}</td>
+        <td>${h(String(p.fecha_aprobacion_cec || '').slice(0, 10))}</td>
+        <td>${h(String(p.fecha_vencimiento_cec || '').slice(0, 10))}</td>
+        <td>${h(p.estado_cec || '—')}</td>
+      </tr>
+    `).join('');
+
+    const activo = estudio.e === 'Activo';
+    const hoy = new Date();
+    const fechaHoy = [
+      hoy.getFullYear(),
+      String(hoy.getMonth() + 1).padStart(2, '0'),
+      String(hoy.getDate()).padStart(2, '0')
+    ].join('-');
+    const puedeActivar = !activo && estudio.e !== 'Cerrado' &&
+      act91CecAprobaciones.some(p => {
+        const aprobacion = String(p.fecha_aprobacion_cec || '').slice(0, 10);
+        const vencimiento = String(p.fecha_vencimiento_cec || '').slice(0, 10);
+        return p.estado_cec === 'aprobado' && aprobacion && vencimiento &&
+          aprobacion <= fechaHoy && vencimiento >= fechaHoy;
+      });
+
+    return shell('c1', `<div class="card wide">
+      <h2 class="t">Aprobación del Comité de Ética</h2>
+      <p class="sub">${h(estudio.id)} · ${h(estudio.n)}</p>
+
+      <div class="msg info">
+        Estado actual: <b>${h(estudio.e)}</b>.
+        El estudio solo puede activarse con una aprobación del CEC vigente.
+      </div>
+
+      <h3>Aprobaciones registradas</h3>
+      ${act91CecAprobaciones.length ? `
+        <div class="tw"><table>
+          <thead><tr>
+            <th>Versión</th><th>Código CEC</th>
+            <th>Aprobación</th><th>Vencimiento</th><th>Estado</th>
+          </tr></thead>
+          <tbody>${filas}</tbody>
+        </table></div>
+      ` : '<div class="msg warn">Este estudio todavía no tiene aprobaciones del CEC registradas.</div>'}
+
+      ${activo ? '<div class="msg ok">El estudio ya está activo.</div>' : ''}
+
+      ${puedeActivar ? `
+        <div class="acts">
+          <button type="button" class="btn p" data-act="act91CecActivar">
+            Activar estudio
+          </button>
+        </div>
+      ` : ''}
+
+      ${!activo && estudio.e !== 'Cerrado' ? `
+        <h3 style="margin-top:22px">Registrar aprobación del CEC</h3>
+        <form id="act91-cec-form">
+          <div class="grid2">
+            <div class="fld">
+              <label for="act91-cec-version">Versión del protocolo *</label>
+              <input id="act91-cec-version" name="version"
+                maxlength="20" required placeholder="1.0">
+            </div>
+            <div class="fld">
+              <label for="act91-cec-codigo">Código de aprobación CEC *</label>
+              <input id="act91-cec-codigo" name="codigo_aprobacion_cec"
+                maxlength="50" required>
+            </div>
+            <div class="fld">
+              <label for="act91-cec-fecha">Fecha de aprobación *</label>
+              <input id="act91-cec-fecha" name="fecha_aprobacion_cec"
+                type="date" required>
+            </div>
+            <div class="fld">
+              <label for="act91-cec-vencimiento">Fecha de vencimiento *</label>
+              <input id="act91-cec-vencimiento" name="fecha_vencimiento_cec"
+                type="date" required>
+            </div>
+          </div>
+          <div class="fld">
+            <label for="act91-cec-evidencia">Evidencia de aprobación *</label>
+            <input id="act91-cec-evidencia" name="evidencia"
+              type="file" accept=".pdf,.jpg,.jpeg,.png" required>
+            <div class="hint">PDF, JPEG o PNG válido. Máximo 10 MB.</div>
+          </div>
+          <div class="acts">
+            <button class="btn p" type="submit">
+              Registrar aprobación
+            </button>
+          </div>
+        </form>
+      ` : ''}
+
+      <div class="acts">
+        ${btn('Volver a mis estudios', 'c1', 's')}
+      </div>
+    </div>`);
+  };
+
+  document.addEventListener('click', e => {
+    const boton = e.target.closest('[data-act]');
+    const accion = boton?.dataset.act;
+    if (!['act91CecAbrir', 'act91CecActivar'].includes(accion)) return;
+
+    e.preventDefault();
+    e.stopImmediatePropagation();
+
+    if (ocupado) return;
+    conEspera(async () => {
+      try {
+        if (accion === 'act91CecAbrir') {
+          await act91CecAbrir(boton.dataset.id);
+          return;
+        }
+
+        const uuid = uuidDe(act91CecCodigo);
+        if (!uuid) throw new Error('Estudio no encontrado.');
+
+        if (!confirm('¿Confirmas que deseas activar este estudio?')) return;
+
+        await api('POST', '/estudios/' + encodeURIComponent(uuid) + '/activar');
+        await cargarEstudios();
+        await act91CecCargar();
+        toast('Estudio activado correctamente.', 'ok');
+      } catch (err) {
+        toast(err.mensaje || err.message || 'No se pudo completar la operación.', 'err');
+      }
+    });
+  }, true);
+
+  document.addEventListener('submit', e => {
+    if (e.target?.id !== 'act91-cec-form') return;
+
+    e.preventDefault();
+    e.stopImmediatePropagation();
+
+    if (ocupado) return;
+
+    const formulario = e.target;
+    const datos = new FormData(formulario);
+    const archivo = datos.get('evidencia');
+    const aprobacion = String(datos.get('fecha_aprobacion_cec') || '');
+    const vencimiento = String(datos.get('fecha_vencimiento_cec') || '');
+
+    if (!(archivo instanceof File) || !archivo.size ||
+        archivo.size > ACT91_CEC_MAX ||
+        !/\.(pdf|jpe?g|png)$/i.test(archivo.name)) {
+      toast('Adjunta un PDF, JPEG o PNG válido de hasta 10 MB.', 'err');
+      return;
+    }
+
+    if (vencimiento <= aprobacion) {
+      toast('El vencimiento debe ser posterior a la aprobación.', 'err');
+      return;
+    }
+
+    conEspera(async () => {
+      try {
+        const uuid = uuidDe(act91CecCodigo);
+        if (!uuid) throw new Error('No se encontró el estudio.');
+
+        await apiArchivo(
+          '/estudios/' + encodeURIComponent(uuid) + '/protocolos',
+          datos
+        );
+
+        await act91CecCargar();
+        toast('Aprobación del CEC registrada correctamente.', 'ok');
+      } catch (err) {
+        toast(err.mensaje || err.message || 'No se pudo registrar la aprobación.', 'err');
+      }
+    });
+  }, true);
+
+  const act91CecGoAnterior = go;
+  go = function(id) {
+    if (id === 'c2e' && R2.token && S.role === 'Investigador') {
+      return conEspera(async () => {
+        try {
+          await act91CecAbrir(S.ceId);
+        } catch (err) {
+          toast(err.mensaje || err.message || 'No se pudo abrir la aprobación del CEC.', 'err');
+        }
+      });
+    }
+    return act91CecGoAnterior(id);
+  };
+
+  // ---------- ACT91_PEDIDOS_REAL: listado desde el backend ----------
+  let act91ExpEstudio = '';
+  let act91ExpItems = [];
+  let act91ExpError = '';
+
+  const act91ExpPrioridad = x => x.estado === 'solicitada' ? 0 : 1;
+
+  function act91ExpOrdenar(datos) {
+    return [...datos].sort((a, b) =>
+      act91ExpPrioridad(a) - act91ExpPrioridad(b) ||
+      new Date(b.fecha_solicitud || 0) - new Date(a.fecha_solicitud || 0)
+    );
+  }
+
+  async function act91ExpCargar(codigo) {
+    const uuid = uuidDe(codigo);
+    if (!uuid) throw new Error('Selecciona un estudio válido.');
+
+    act91ExpEstudio = codigo;
+    act91ExpError = '';
+    act91ExpItems = [];
+
+    const respuesta = await api('GET',
+      '/estudios/' + encodeURIComponent(uuid) + '/exportaciones');
+
+    const datos = Array.isArray(respuesta) ? respuesta :
+      Array.isArray(respuesta?.datos) ? respuesta.datos : null;
+
+    if (!datos) {
+      throw new Error('El servidor no devolvió una lista válida de pedidos.');
+    }
+
+    act91ExpItems = act91ExpOrdenar(datos.map(act73ExpGuardar));
+    goProto('d6');
+  }
+
+  const act91ExpD3Anterior = R.d3;
+  R.d3 = () => act91ExpD3Anterior()
+    .replace('Solicitar exportación de datos', 'Pedir datos nuevos')
+    .replace('Mis solicitudes', 'Ver pedidos')
+    .replace('Solicitar exportación</button>', 'Pedir datos</button>');
+
+  const act91ExpD4Anterior = R.d4;
+  R.d4 = () => act91ExpD4Anterior()
+    .replace('Solicitud registrada en la API', 'Pedido registrado')
+    .replace(
+      /<div class="hint">Conserva el identificador[\s\S]*?<\/div>/,
+      '<div class="hint">El Investigador responsable puede revisar este pedido en la pantalla «Pedidos de datos».</div>'
+    );
+
+  const act91ExpD7Anterior = R.d7;
+  R.d7 = () => act91ExpD7Anterior()
+    .replace('Revisar solicitud ·', 'Ver pedido ·');
+
+  R.d6 = () => {
+    const opciones = STUDIES.map(s =>
+      `<option value="${h(s.id)}"
+        ${s.id === act91ExpEstudio ? 'selected' : ''}>
+        ${h(s.id)} · ${h(s.n)}
+      </option>`
+    ).join('');
+
+    const filas = act91ExpItems.map(x => `
+      <tr>
+        <td><code>${h(act80ExpReferencia(x))}</code></td>
+        <td>${h(act73ExpNombreProp[x.proposito] || x.proposito)}</td>
+        <td>${h(act73ExpFecha(x.fecha_solicitud))}</td>
+        <td>${h(act73ExpTextoEstado(x.estado))}</td>
+        <td>
+          <button type="button" class="lnk"
+            data-act="act73ExpVer"
+            data-id="${h(x.id_exportacion)}">Ver pedido</button>
+          ${x.estado === 'lista' ? `
+            · <button type="button" class="lnk"
+              data-act="act73ExpBajar"
+              data-id="${h(x.id_exportacion)}">Descargar ZIP</button>
+          ` : ''}
+        </td>
+      </tr>
+    `).join('');
+
+    return shell('d6', `<div class="card wide">
+      <h2 class="t">Pedidos de datos</h2>
+      <p class="sub">
+        Consulta los pedidos de cada estudio.
+        Los pendientes de aprobación aparecen primero.
+      </p>
+
+      <div class="fld">
+        <label for="act91-exp-estudio">Seleccionar estudio</label>
+        <select id="act91-exp-estudio">
+          ${opciones || '<option value="">Sin estudios disponibles</option>'}
+        </select>
+      </div>
+
+      ${act91ExpError ? `
+        <div class="msg err" role="alert">
+          ${h(act91ExpError)}
+        </div>
+      ` : ''}
+
+      ${filas ? `
+        <div class="tw"><table>
+          <thead><tr>
+            <th>Código</th>
+            <th>Propósito</th>
+            <th>Fecha</th>
+            <th>Estado</th>
+            <th>Acciones</th>
+          </tr></thead>
+          <tbody>${filas}</tbody>
+        </table></div>
+      ` : !act91ExpError ? `
+        <div class="msg info">
+          No hay pedidos de datos disponibles para este estudio.
+        </div>
+      ` : ''}
+
+      <div class="acts">
+        ${btn('Pedir datos nuevos', 'd3')}
+        <button type="button" class="btn s"
+          data-act="act91ExpActualizar">Actualizar pedidos</button>
+      </div>
+    </div>`);
+  };
+
+  const act91ExpGoAnterior = go;
+  go = function(id) {
+    if (id !== 'd6' || !R2.token ||
+        R2.usuario?.debe_cambiar_password) {
+      return act91ExpGoAnterior(id);
+    }
+
+    return conEspera(async () => {
+      try {
+        const codigo = act91ExpEstudio ||
+          S.fstudy || S.ceId || STUDIES[0]?.id;
+
+        await act91ExpCargar(codigo);
+      } catch (err) {
+        act91ExpError = err.mensaje || err.message ||
+          'No se pudieron consultar los pedidos.';
+        goProto('d6');
+      }
+    });
+  };
+
+  document.addEventListener('change', e => {
+    if (e.target?.id !== 'act91-exp-estudio' || ocupado) return;
+
+    conEspera(async () => {
+      try {
+        await act91ExpCargar(e.target.value);
+      } catch (err) {
+        act91ExpError = err.mensaje || err.message ||
+          'No se pudieron consultar los pedidos.';
+        goProto('d6');
+      }
+    });
+  }, true);
+
+  document.addEventListener('click', e => {
+    const boton = e.target.closest('[data-act="act91ExpActualizar"]');
+    if (!boton) return;
+
+    e.preventDefault();
+    e.stopImmediatePropagation();
+
+    if (ocupado) return;
+    go('d6');
+  }, true);
 
   // H-05: Enter avanza como si se presionara el botón de la pantalla.
   // Orden: el botón junto al campo (ej. «Buscar»), el marcado con data-enter y el botón principal.
