@@ -56,7 +56,10 @@ El servidor reenvía `/api` al backend. El indicador comprueba la disponibilidad
 |---|---|
 | Ingreso, panel, mis estudios, participantes, alta de participante | Conectadas |
 | Alta B4, ficha, retiro, reconsentimiento, contacto y desenmascarar | Conectadas; validar con API y BD de desarrollo |
-| Sesiones, archivos, exportación, administración | Pendientes |
+| Aprobación CEC y activación de estudios (H-03) | Conectadas a la API; sujetas a permisos y aprobación vigente |
+| Pedidos de datos (H-13) | Listado, solicitud, aprobación, rechazo y descarga conectados a la API |
+| Sesiones, archivos y administración | Requieren validación individual de sus flujos |
+
 ## Actividad 58 · jueves 29/10
 
 Desde una ficha de consentimiento hay botones para **Registrar retiro**, **Reconsentir (nueva versión)**, **Datos de contacto** y **Desenmascarar (acceso excepcional)**.
@@ -100,3 +103,40 @@ Además, verificar en el entorno de desarrollo: ingreso válido, contraseña inc
 - Agregar usuarios y membresías al catálogo de endpoints, contrastando rutas, permisos y respuestas con el backend (tarea del martes 10).
 
 Esta actualización cubre textos y README; no declara cerrada toda la Actividad 73.
+
+## Actividad 92 · Documentación de H-03 y H-13
+
+Esta sección describe las funcionalidades integradas en la Actividad 91 y verificadas en un entorno de desarrollo con datos sintéticos.
+
+### H-03 · Aprobación del Comité de Ética
+
+Desde **Mis estudios**, el Investigador autorizado puede abrir **Aprobación CEC** para consultar y registrar aprobaciones del protocolo.
+
+- La pantalla consulta las versiones registradas mediante `GET /estudios/:idEstudio/protocolos`.
+- El registro utiliza `POST /estudios/:idEstudio/protocolos`, con versión, código CEC, fechas de aprobación y vencimiento, y evidencia adjunta.
+- La interfaz acepta evidencia PDF, JPEG o PNG de hasta 10 MB.
+- La opción **Activar estudio** requiere una aprobación con estado aprobado y vigencia que incluya la fecha actual.
+- La activación utiliza `POST /estudios/:idEstudio/activar`. El backend verifica los permisos y las condiciones necesarias antes de cambiar el estado.
+- La interfaz no reemplaza los controles de autorización del servidor.
+
+### H-13 · Pedidos de datos
+
+Desde **Descargas de datos → Pedidos de datos**, el usuario puede seleccionar un estudio y consultar sus solicitudes sin introducir manualmente un UUID.
+
+- El listado utiliza `GET /estudios/:idEstudio/exportaciones` y muestra primero los pedidos pendientes.
+- La tabla presenta código de referencia, propósito, fecha, estado y acciones disponibles.
+- **Pedir datos nuevos** utiliza `POST /estudios/:idEstudio/exportaciones`.
+- **Ver pedido** permite consultar el detalle de la solicitud.
+- El Investigador responsable puede aprobar o rechazar un pedido mediante `PATCH /exportaciones/:idExportacion/aprobacion`, indicando un motivo.
+- Los pedidos disponibles permiten descargar el ZIP mediante `GET /exportaciones/:idExportacion/descarga`.
+- Las decisiones, permisos, vencimientos y condiciones de descarga se verifican en el backend.
+
+### Verificación realizada
+
+- Se comprobó el registro de una aprobación CEC y la activación de un estudio sintético.
+- Se verificaron la creación de pedidos, su aprobación y rechazo, y la generación y descarga de un ZIP.
+- Se ejecutaron satisfactoriamente las 25 pruebas automatizadas existentes del frontend.
+- Las pruebas funcionales de exportación utilizaron un estudio sintético sin participantes. Por ello, no sustituyen una prueba de desidentificación sobre registros de participantes ficticios.
+- Los ensayos se realizaron exclusivamente en un entorno de desarrollo; no utilizar datos personales reales.
+
+Referencia de integración: Actividad 91, commit `b611b7a`, incorporado a `develop` mediante PR #67.
