@@ -1,0 +1,33 @@
+✔ envía parámetros acordados para búsqueda en servidor (5.823702ms)
+✔ procesa respuesta paginada del servidor (0.281378ms)
+✔ mantiene compatibilidad con lista antigua (0.194355ms)
+✔ rechaza contratos malformados sin inventar resultados (0.377518ms)
+✔ cuenta activa hasta el final del dia de expiracion (6.450879ms)
+✔ secreto MFA desde URI oficial, no acepta URI extraña (3.703826ms)
+✔ consulta de participantes envia pagina, limite, codigo y estado (0.25606ms)
+✔ participantes: pagina del backend se respeta (2.907283ms)
+✔ participantes: compatibilidad con API antigua sin inventar paginacion de servidor (7.253232ms)
+✔ integracion en C3, cuentas y enrolamiento MFA esta presente (1.150528ms)
+✔ CP-57: retirar admite no adjuntar evidencia (6.418708ms)
+✔ CP-58: reconsentir exige PDF/JPEG/PNG firmado (4.828115ms)
+✔ CP-58: rechaza formatos y tamaños inválidos (0.364954ms)
+✔ CP-59: coordinar sesión genera motivo válido (4.880813ms)
+✔ CP-59: motivo otro exige detalle (6.987434ms)
+✔ CP-59: respuesta contacto nunca incluye RUT ni fecha (0.249108ms)
+✔ CP-60: justificación obligatoria de 20 caracteres (0.213661ms)
+✔ CP-60: identidad muestra solo los seis campos autorizados (0.171181ms)
+✔ D22: errores 401, 403 y 503 en español (0.227897ms)
+✔ B4: aceptar requiere evidencia firmada (6.675619ms)
+✔ B4: negar no necesita archivo (0.221245ms)
+✔ B4: solo admite PDF, JPEG o PNG de hasta 10 MB (0.264856ms)
+✔ B4: alta completa registra identidad, inscripción y consentimiento en orden (6.062129ms)
+✔ B4: si falla registrar la decisión, no inscribe dos veces (5.681795ms)
+✔ B4: no muestra confirmación si no hay respuesta de inscripción o consentimiento (1.180013ms)
+ℹ tests 25
+ℹ suites 0
+ℹ pass 25
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 170.284184
