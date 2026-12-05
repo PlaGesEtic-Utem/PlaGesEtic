@@ -1127,27 +1127,90 @@
     }
   });
 
-  // Guardar estudio (C2): si el código ya existe, lo edita; si no, lo crea
-  document.addEventListener('click', async (e) => {
-    const b = e.target.closest('[data-act="estGuardar"]'); if (!b) return;
-    e.preventDefault(); e.stopImmediatePropagation();
+  // Guardar estudio (C2): si el código ya existe, lo edita; si no, lo crea.
+  // Devuelve el código guardado, o null si no se pudo.
+  async function guardarEstudio() {
+    const codigo = val('cc');
+    if (!codigo) { toast('Escribe el código del estudio.', 'err'); return null; }
+    const idExistente = uuidDe(codigo);
+    // En un estudio nuevo no se permite reutilizar un código: terminaría editando otro estudio
+    if (S.estudioNuevo && idExistente) {
+      toast(`Ya existe un estudio con el código ${codigo}. Usa otro código o edítalo desde Mis estudios.`, 'err');
+      return null;
+    }
     const datos = {};
     if (val('cn')) datos.nombre = val('cn');
     if (val('cd')) datos.descripcion = val('cd');
     if (val('fi')) datos.fecha_inicio = val('fi');
     if (val('rh')) datos.retencion_hasta = val('rh');
-    const idExistente = uuidDe(val('cc'));
+    let guardado = null;
     await conEspera(async () => {
       try {
+        let creado = null;
         if (idExistente) await api('PATCH', '/estudios/' + idExistente, datos);
-        else await api('POST', '/estudios', { codigo_estudio: val('cc'), ...datos });
-        toast('Estudio guardado.', 'ok');
+        else creado = await api('POST', '/estudios', { codigo_estudio: codigo, ...datos });
         await cargarEstudios();
-        goProto('c1');
+        // Si la lista viene paginada y el nuevo no quedó en la primera página, se agrega igual
+        const c = creado && (creado.datos || creado);
+        if (c && c.id_estudio && !STUDIES.some((s) => s.id === codigo)) {
+          STUDIES.unshift({ id: codigo, n: datos.nombre || codigo, e: 'Borrador', cec: 'Pendiente de aprobación', p: 0, cecOk: false, _uuid: c.id_estudio });
+        }
+        S.estudioNuevo = false;
+        toast('Estudio guardado.', 'ok');
+        guardado = codigo;
       } catch (err) {
         toast(err.mensaje || 'No se pudo guardar el estudio.', 'err');
       }
     });
+    return guardado;
+  }
+
+  document.addEventListener('click', async (e) => {
+    const b = e.target.closest('[data-act="estGuardar"]'); if (!b) return;
+    e.preventDefault(); e.stopImmediatePropagation();
+    if (await guardarEstudio()) goProto('c1');
+  }, true);
+
+  // H-22: «+ Nuevo estudio» abría el formulario con los datos de otro estudio (STUDIES[2])
+  // y «Ver participantes» salía sin guardar. Ahora el formulario parte vacío y el botón
+  // de avance guarda primero y después sigue con el estudio recién creado.
+  // Va en window para correr antes que el manejador del prototipo (que usa document).
+  window.addEventListener('click', (e) => {
+    const a = e.target.closest('[data-go],[data-act]'); if (!a) return;
+    const accion = a.dataset.act || '';
+    if (accion === 'stuNew') {
+      e.preventDefault(); e.stopImmediatePropagation();
+      S.estudioNuevo = true;
+      go('c2');
+      return;
+    }
+    // Cualquier otra navegación (Cancelar, menú, Editar) sale del modo «nuevo»
+    if (!accion.startsWith('estGuardar')) S.estudioNuevo = false;
+  }, true);
+
+  const c2AntesNuevo = R.c2;
+  R.c2 = () => {
+    const h = c2AntesNuevo();
+    if (!S.estudioNuevo) return h;
+    const destino = S.role === 'Investigador' ? 'c2e' : 'c1';
+    const textoBoton = destino === 'c2e' ? 'Guardar y seguir: aprobación ética' : 'Guardar y volver a la lista';
+    return h
+      .replace(/<input id="cc" value="[^"]*">/, '<input id="cc" value="" placeholder="Ej.: EST-11" autocomplete="off">')
+      .replace(/<input id="cn" value="[^"]*">/, '<input id="cn" value="" autocomplete="off">')
+      .replace(/<div class="msg (ok|warn)">[\s\S]*?<\/div>/,
+        '<div class="msg info">Estudio nuevo: al guardarlo queda en <b>borrador</b>. Para activarlo hay que registrar la aprobación del Comité de Ética en el paso siguiente.</div>')
+      .replace(/<button class="btn p" data-go="(c3|c2e)"[^>]*>[^<]*<\/button>/,
+        `<button class="btn p" data-act="estGuardarSeguir" data-destino="${destino}">${textoBoton}</button>`);
+  };
+
+  document.addEventListener('click', async (e) => {
+    const b = e.target.closest('[data-act="estGuardarSeguir"]'); if (!b) return;
+    e.preventDefault(); e.stopImmediatePropagation();
+    const destino = b.dataset.destino || 'c1';
+    const codigo = await guardarEstudio();
+    if (!codigo) return;
+    S.ceId = codigo;
+    go(destino);
   }, true);
 
   // ---------- ACT73_DOCUMENTOS_REAL: versiones PDF de consentimiento ----------
