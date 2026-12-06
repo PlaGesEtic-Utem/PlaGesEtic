@@ -2,7 +2,7 @@
 /** Act. 57: exportación CSV protegida y con auditoría previa obligatoria. */
 
 const auditoriaRepository = require('../repositories/auditoriaRepository');
-const { validarFiltros } = require('./auditoriaController');
+const { filtrosConAlcance } = require('./auditoriaController');
 const { registrarAhora } = require('../middlewares/auditoria');
 const { ErrorApi } = require('../utils/errores');
 
@@ -36,8 +36,9 @@ function construirCsv(filas) {
 function crearExportador({ consultar = auditoriaRepository.consultar, registrar = registrarAhora } = {}) {
   return async function exportar(req, res, next) {
     try {
-      // Reutiliza las validaciones de GET /auditoria, incluidos filtros y fechas.
-      const filtros = validarFiltros(req.query);
+      // Reutiliza las validaciones de GET /auditoria, incluidos filtros, fechas y
+      // el alcance D16 (un Investigador solo exporta la bitácora de sus estudios).
+      const filtros = filtrosConAlcance(req);
 
       // A diferencia del listado, la exportación reúne TODOS los registros que
       // coinciden con los filtros, hasta MAX_FILAS; no solo la página inicial.

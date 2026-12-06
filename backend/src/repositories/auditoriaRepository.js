@@ -65,6 +65,15 @@ async function consultar(filtros) {
     agregar('id_estudio', filtros.id_estudio);
   }
 
+  // D16: solo eventos de estudios cuyo responsable es este usuario.
+  // Los eventos sin estudio (login, cuentas) quedan fuera.
+  if (filtros.id_responsable) {
+    params.push(filtros.id_responsable);
+    condiciones.push(
+      `id_estudio IN (SELECT e.id_estudio FROM research_schema.estudio e WHERE e.id_responsable = $${params.length})`
+    );
+  }
+
   if (filtros.entidad) {
     agregar('entidad', filtros.entidad);
   }
