@@ -35,3 +35,57 @@ test('D22: errores 401, 403 y 503 en español', () => {
   assert.match(a.mensajeError({status:403}), /permiso/);
   assert.match(a.mensajeError({status:503}), /Auditoría/);
 });
+
+test('H-17: cancelar no registra el retiro', async () => {
+  const pasos = [];
+  const resultado = await a.ejecutarEventoConfirmado(
+    'retirar',
+    () => { pasos.push('confirmar'); return false; },
+    async () => { pasos.push('API'); }
+  );
+  assert.equal(resultado, false);
+  assert.deepEqual(pasos, ['confirmar']);
+});
+
+test('H-17: aceptar registra despues de confirmar', async () => {
+  const pasos = [];
+  const resultado = await a.ejecutarEventoConfirmado(
+    'retirar',
+    () => { pasos.push('confirmar'); return true; },
+    async () => { pasos.push('API'); }
+  );
+  assert.equal(resultado, true);
+  assert.deepEqual(pasos, ['confirmar', 'API']);
+});
+
+test('H-17: sin confirmacion no registra', async () => {
+  let envios = 0;
+  const resultado = await a.ejecutarEventoConfirmado(
+    'retirar', null, async () => { envios++; }
+  );
+  assert.equal(resultado, false);
+  assert.equal(envios, 0);
+});
+
+test('H-17: reconsentimiento mantiene su funcionamiento', async () => {
+  let envios = 0;
+  const resultado = await a.ejecutarEventoConfirmado(
+    'reconsentir',
+    () => { throw new Error('Confirmacion inesperada'); },
+    async () => { envios++; }
+  );
+  assert.equal(resultado, true);
+  assert.equal(envios, 1);
+});
+
+test('H-17: interfaz incorpora confirmacion antes de la API', () => {
+  const fs = require('node:fs');
+  const fuente = fs.readFileSync('frontend/flujo-real.js', 'utf8');
+  const inicio = fuente.indexOf('  async function guardarEvento() {');
+  const fin = fuente.indexOf('  R.act58contact = ()', inicio);
+  assert.ok(inicio >= 0 && fin > inicio);
+  const bloque = fuente.slice(inicio, fin);
+  assert.match(bloque, /act58\.ejecutarEventoConfirmado\(/);
+  assert.match(bloque, /window\.confirm\(/);
+  assert.match(bloque, /if \(!registrado\) return;/);
+});

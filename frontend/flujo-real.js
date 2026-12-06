@@ -679,6 +679,7 @@
     return shell('c1', `<div class="card"><h2 class="t">${retiro ? 'Registrar retiro' : 'Registrar reconsentimiento'} · ${h(S.ficha)}</h2>
       <p class="sub">${retiro ? 'La persona deja de participar. No es obligatorio que explique por qué.' : 'La persona debe conocer y firmar la nueva versión aprobada antes de continuar.'}</p>
       ${avisoD21}
+      ${retiro ? '<div class="msg warn" role="alert">El retiro no se puede deshacer. Se solicitará una confirmación adicional antes de registrarlo.</div>' : ''}
       <div class="msg info">Evento: <b>${retiro?'retirar':'reconsentir'}</b> · Versión: <b>${h(version || '—')}</b>.</div>
       ${!retiro ? `<div class="msg warn">Este texto no sustituye al documento aprobado por el Comité de Ética. Entrega y explica el documento vigente antes de obtener la firma.</div>` : ''}
       <div class="fld"><label for="act58Archivo">${retiro ? 'Evidencia del retiro (opcional)' : 'Evidencia firmada de la nueva versión (obligatoria)'}</label>
@@ -695,13 +696,24 @@
     act58.validarEvidenciaEvento(tipo, archivo, flujoConsentimiento.validarEvidencia);
     const version = tipo === 'retirar' ? tipoActual()?.version : R2.documentoReconsentimiento?.version;
     if (!version) throw new Error('No se pudo determinar la versión del documento.');
-    const id = await idConsentimientoActual();
-    const form = new FormData();
-    form.append('tipo_evento', tipo);
-    form.append('tipo', 'consentimiento');
-    form.append('version', version);
-    if (archivo) form.append('evidencia', archivo, archivo.name);
-    await apiArchivo('/consentimientos/' + encodeURIComponent(id) + '/eventos', form);
+    const registrado = await act58.ejecutarEventoConfirmado(
+      tipo,
+      () => window.confirm(
+        '¿Confirmas que esta persona desea retirarse del estudio? ' +
+        'Esta decisión no se puede deshacer. ' +
+        'Selecciona Cancelar para no registrar el retiro.'
+      ),
+      async () => {
+        const id = await idConsentimientoActual();
+        const form = new FormData();
+        form.append('tipo_evento', tipo);
+        form.append('tipo', 'consentimiento');
+        form.append('version', version);
+        if (archivo) form.append('evidencia', archivo, archivo.name);
+        await apiArchivo('/consentimientos/' + encodeURIComponent(id) + '/eventos', form);
+      }
+    );
+    if (!registrado) return;
     await cargarFicha(S.ficha);
     const codigoEstudio = R2.estudioParticipacion.get(S.ficha) || S.ceId;
     // La participación retirada aparece como retirada en C3; otras se recargan igualmente.
@@ -1381,6 +1393,13 @@
     publicacion: 'Publicación'
   };
 
+  // H-12: orientacion sobre el uso previsto de los datos.
+  const act73ExpAyudaProp = {
+    analisis: 'Para analizar los datos del estudio.',
+    informe: 'Para elaborar un informe de resultados del estudio.',
+    publicacion: 'Para preparar una publicación de resultados de investigación.'
+  };
+
   function act73ExpGuardar(x) {
     if (!x || !act73ExpUuid.test(x.id_exportacion || '')) {
       throw new Error('La API no entregó un identificador de exportación válido.');
@@ -1431,26 +1450,41 @@
 
   R.d3 = () => shell('d3', `<div class="card">
     <h2 class="t">Solicitar exportación de datos</h2>
-    <p class="sub">La API genera un ZIP desidentificado con participantes elegibles:
-      código E-, estado del consentimiento y mes de inscripción.</p>
+    <p class="sub">Solicita un paquete de datos desidentificados para el estudio seleccionado.</p>
+    <div class="msg info" id="act73-exp-zip" role="note">
+      <b>¿Qué contiene la descarga?</b>
+      <p>Recibirás un archivo <b>.ZIP</b> con dos documentos:</p>
+      <ul>
+        <li><b>participantes.csv:</b> código E- de cada participación elegible,
+          estado del consentimiento y mes de inscripción.</li>
+        <li><b>LEEME.txt:</b> propósito, cantidad de personas y explicación
+          de las medidas de desidentificación.</li>
+      </ul>
+      <p>No incluye nombres, RUT, datos de contacto ni archivos originales
+        de sesiones. La desidentificación reduce el riesgo, pero no garantiza
+        anonimato total.</p>
+    </div>
     <form id="act73-exp-solicitar">
       <div class="fld">
         <label for="act73-exp-estudio">Estudio</label>
         <select id="act73-exp-estudio" required>${act73ExpEstudios()}</select>
       </div>
       <div class="fld">
-        <label for="act73-exp-proposito">Propósito</label>
-        <select id="act73-exp-proposito" required>
+        <label for="act73-exp-proposito">¿Para qué utilizarás los datos?</label>
+        <select id="act73-exp-proposito" required
+          aria-describedby="act73-exp-ayuda">
           <option value="analisis">Análisis</option>
           <option value="informe">Informe</option>
           <option value="publicacion">Publicación</option>
         </select>
+        <div class="hint" id="act73-exp-ayuda" role="status"
+          aria-live="polite">${h(act73ExpAyudaProp.analisis)}</div>
       </div>
       <div class="msg info">La versión actual no admite filtros personalizados.
         No se exportan nombres, RUT, contacto ni archivos originales.</div>
       <div class="acts">
         <button type="button" class="btn s" data-go="d6">Mis solicitudes</button>
-        <button type="submit" class="btn p">Solicitar exportación</button>
+        <button type="submit" class="btn p">Solicitar exportación (.ZIP)</button>
       </div>
     </form></div>`);
 
@@ -1594,6 +1628,17 @@
     toast('Descarga ZIP iniciada.', 'ok');
   }
 
+  // H-12: actualiza la ayuda cuando cambia el proposito.
+  document.addEventListener('change', e => {
+    if (e.target?.id !== 'act73-exp-proposito') return;
+
+    const ayuda = document.getElementById('act73-exp-ayuda');
+    if (ayuda) {
+      ayuda.textContent = act73ExpAyudaProp[e.target.value] ||
+        'Selecciona un propósito válido.';
+    }
+  });
+
   document.addEventListener('submit', e => {
     if (e.target?.id !== 'act73-exp-solicitar') return;
     e.preventDefault();
@@ -1715,6 +1760,7 @@
 
   // ---------- ACT73_CUENTAS_REAL: administración de cuentas mediante API ----------
   let act73Usuarios = [];
+  let act73MfaAviso = null;
   const act73Roles = ['Director', 'Soporte', 'Investigador', 'Asistente', 'Estudiante', 'Invitado'];
   const act73FechaCorta = f => f ? String(f).slice(0, 10) : '—';
 
@@ -1727,9 +1773,13 @@
   act73ClaveDialogo.innerHTML = `<div style="background:#fff;border-radius:16px;padding:24px;width:100%;max-width:440px;color:#131315;font-family:Inter,Arial,sans-serif">
     <h2 style="color:#000B78;margin:0 0 10px">Contraseña temporal</h2>
     <p id="act73-clave-cuenta" style="overflow-wrap:anywhere"></p>
-    <p style="font-size:13px">Cópiala y entrégala mediante un canal seguro. No volverá a mostrarse al cerrar esta ventana.</p>
+    <div class="msg warn" role="alert" style="margin:12px 0"><b>Atención: esta contraseña se muestra una sola vez.</b> Cópiala antes de cerrar y entrégala por un canal seguro. No la envíes por correo.</div>
     <div id="act73-clave-valor" style="font-size:20px;font-weight:700;letter-spacing:.04em;padding:12px;background:#f2f3fa;border-radius:8px;user-select:all;overflow-wrap:anywhere"></div>
-    <button type="button" id="act73-clave-cerrar" class="btn p" style="margin-top:18px">Ya la guardé; cerrar</button>
+    <p id="act73-clave-estado" role="status" aria-live="polite" style="font-size:13px"></p>
+    <div class="acts" style="margin-top:18px">
+      <button type="button" id="act73-clave-copiar" class="btn s">Copiar contraseña</button>
+      <button type="button" id="act73-clave-cerrar" class="btn p">Ya la guardé; cerrar</button>
+    </div>
   </div>`;
 
   document.body.appendChild(act73ClaveDialogo);
@@ -1737,15 +1787,39 @@
   function act73OcultarClave() {
     act73ClaveDialogo.querySelector('#act73-clave-valor').textContent = '';
     act73ClaveDialogo.querySelector('#act73-clave-cuenta').textContent = '';
+    act73ClaveDialogo.querySelector('#act73-clave-estado').textContent = '';
     act73ClaveDialogo.style.display = 'none';
   }
 
   function act73MostrarClave(correo, clave) {
     act73ClaveDialogo.querySelector('#act73-clave-cuenta').textContent = 'Cuenta: ' + correo;
     act73ClaveDialogo.querySelector('#act73-clave-valor').textContent = clave;
+    act73ClaveDialogo.querySelector('#act73-clave-estado').textContent = '';
     act73ClaveDialogo.style.display = 'flex';
     act73ClaveDialogo.querySelector('#act73-clave-cerrar').focus();
   }
+
+  act73ClaveDialogo.querySelector('#act73-clave-copiar')
+    .addEventListener('click', async () => {
+      const estado = act73ClaveDialogo.querySelector('#act73-clave-estado');
+      const clave = act73ClaveDialogo.querySelector('#act73-clave-valor').textContent;
+
+      if (!clave) {
+        estado.textContent = 'No hay contraseña disponible para copiar.';
+        return;
+      }
+
+      try {
+        if (!navigator.clipboard?.writeText) {
+          throw new Error('Portapapeles no disponible');
+        }
+
+        await navigator.clipboard.writeText(clave);
+        estado.textContent = 'Contraseña copiada. Entrégala por un canal seguro.';
+      } catch (_) {
+        estado.textContent = 'No se pudo copiar automáticamente. Selecciona la contraseña y cópiala manualmente.';
+      }
+    });
 
   act73ClaveDialogo.querySelector('#act73-clave-cerrar')
     .addEventListener('click', act73OcultarClave);
@@ -1809,6 +1883,12 @@
         </div>
         ${btn('+ Nueva cuenta', 'e2')}
       </div>
+
+      ${act73MfaAviso ? `<div id="act73-mfa-aviso" class="msg ok" role="status" aria-live="polite">
+        <b>MFA reiniciado correctamente.</b>
+        La cuenta <b>${h(act73MfaAviso)}</b> deberá configurar nuevamente
+        su aplicación autenticadora en su próximo inicio de sesión.
+      </div>` : ''}
 
       <div class="tw"><table>
         <thead><tr>
@@ -1971,6 +2051,8 @@
           cuerpo
         );
 
+        act73MfaAviso = accion === 'act73UserMfa' ? user.correo : null;
+
         try {
           await act73CargarUsuarios();
           goProto(act73PantallaCuentas());
@@ -1980,6 +2062,8 @@
 
         if (actualizado.password_temporal) {
           act73MostrarClave(user.correo, actualizado.password_temporal);
+        } else if (accion === 'act73UserMfa') {
+          toast('MFA reiniciado. La persona deberá configurarlo nuevamente al iniciar sesión.', 'ok');
         } else {
           toast('Cambio aplicado en la API.', 'ok');
         }
@@ -1998,6 +2082,7 @@
       Promise.resolve(salida).then(() => {
         if (!R2.token) {
           act73Usuarios = [];
+          act73MfaAviso = null;
           act73OcultarClave();
         }
       });
@@ -2070,14 +2155,19 @@
 
       <h3 style="font-size:16px;margin:18px 0 8px">Integrantes actuales</h3>
       <div class="tw"><table>
-        <tr><th>Nombre</th><th>Rol</th><th>Consultar</th><th>Vence</th></tr>
+        <tr><th>Nombre</th><th>Rol</th><th>Consultar</th><th>Cargar</th><th>Modificar</th><th>Descargar</th><th>Exportar</th><th>Vence</th><th>Acciones</th></tr>
         ${act73AsigMiembros.map(m => `<tr>
           <td>${h(m.nombre)}<div class="hint">${h(m.correo)}</div></td>
           <td>${h(m.nombre_rol)}</td>
-          <td>${m.puede_consultar ? 'Sí' : 'No'}</td>
+          <td><input type="checkbox" data-perm="puede_consultar" ${m.puede_consultar ? 'checked' : ''} disabled aria-label="Consultar"></td>
+          <td><input type="checkbox" data-perm="puede_cargar" ${m.puede_cargar ? 'checked' : ''} aria-label="Cargar"></td>
+          <td><input type="checkbox" data-perm="puede_modificar" ${m.puede_modificar ? 'checked' : ''} aria-label="Modificar"></td>
+          <td><input type="checkbox" data-perm="puede_descargar" ${m.puede_descargar ? 'checked' : ''} aria-label="Descargar"></td>
+          <td><input type="checkbox" data-perm="puede_exportar" ${m.puede_exportar ? 'checked' : ''} aria-label="Exportar"></td>
           <td>${h(m.fecha_fin ? String(m.fecha_fin).slice(0, 10) : '—')}</td>
+          <td><button type="button" class="btn s" data-act="act73GuardarPermisos" data-id="${h(m.id_membresia)}">Guardar permisos</button></td>
         </tr>`).join('') ||
-        '<tr><td colspan="4">No hay membresías vigentes visibles.</td></tr>'}
+        '<tr><td colspan="9">No hay membresías vigentes visibles.</td></tr>'}
       </table></div>
 
       <h3 style="font-size:16px;margin:20px 0 8px">Nueva asignación</h3>
@@ -2099,10 +2189,16 @@
           <input id="act73-asig-fin" type="date">
         </div>
 
-        <div class="msg info">
-          La asignación otorgará solo el permiso <b>Consultar</b>.
-          Los demás permisos permanecerán desactivados.
-        </div>
+        <fieldset class="fld" id="act73-permisos-nuevo">
+          <legend>Permisos de la nueva asignación</legend>
+          <div style="display:flex;flex-wrap:wrap;gap:14px">
+            <label><input type="checkbox" checked disabled> Consultar (obligatorio)</label>
+            <label><input type="checkbox" id="act73-nuevo-cargar"> Cargar</label>
+            <label><input type="checkbox" id="act73-nuevo-modificar"> Modificar</label>
+            <label><input type="checkbox" id="act73-nuevo-descargar"> Descargar</label>
+            <label><input type="checkbox" id="act73-nuevo-exportar"> Exportar</label>
+          </div>
+        </fieldset>
 
         <div class="acts">
           ${btn('Volver', 'c3', 's')}
@@ -2113,6 +2209,55 @@
       </form>
     </div>`);
   };
+
+  // H-21: editar los permisos de una membresia vigente.
+  document.addEventListener('click', e => {
+    const boton = e.target.closest('[data-act="act73GuardarPermisos"]');
+    if (!boton) return;
+    e.preventDefault();
+    e.stopPropagation();
+    e.stopImmediatePropagation();
+
+    if (ocupado || !R2.token || S.role !== 'Investigador' ||
+        R2.usuario?.debe_cambiar_password) return;
+
+    const idMembresia = boton.dataset.id;
+    const idEstudio = uuidDe(act73AsigEstudio);
+    const fila = boton.closest('tr');
+
+    if (!act73AsigUuidRe.test(idMembresia) || !idEstudio || !fila) {
+      toast('No se pudo identificar la membresía.', 'err');
+      return;
+    }
+
+    const permisos = { puede_consultar: true };
+    for (const clave of ['puede_cargar', 'puede_modificar',
+      'puede_descargar', 'puede_exportar']) {
+      const casilla = fila.querySelector('[data-perm="' + clave + '"]');
+      if (!casilla) {
+        toast('Falta una casilla de permisos.', 'err');
+        return;
+      }
+      permisos[clave] = casilla.checked;
+    }
+
+    if (!confirm('¿Guardar estos cambios de permisos?')) return;
+
+    conEspera(async () => {
+      try {
+        await api('PATCH',
+          '/estudios/' + encodeURIComponent(idEstudio) +
+          '/membresias/' + encodeURIComponent(idMembresia),
+          permisos);
+        await act73AsigConsultar(act73AsigEstudio);
+        goProto('c4');
+        toast('Permisos actualizados correctamente.', 'ok');
+      } catch (err) {
+        toast(err.mensaje || err.message ||
+          'No se pudieron actualizar los permisos.', 'err');
+      }
+    });
+  }, true);
 
   document.addEventListener('change', e => {
     if (e.target?.id !== 'act73-asig-estudio' ||
@@ -2156,7 +2301,15 @@
       return toast('Estudio no disponible.', 'err');
     }
 
-    if (!confirm('¿Asignar este usuario al estudio con permiso de consulta?')) {
+    const permisos = {
+      puede_consultar: true,
+      puede_cargar: Boolean(document.getElementById('act73-nuevo-cargar')?.checked),
+      puede_modificar: Boolean(document.getElementById('act73-nuevo-modificar')?.checked),
+      puede_descargar: Boolean(document.getElementById('act73-nuevo-descargar')?.checked),
+      puede_exportar: Boolean(document.getElementById('act73-nuevo-exportar')?.checked)
+    };
+
+    if (!confirm('¿Asignar este usuario con los permisos seleccionados?')) {
       return;
     }
 
@@ -2167,7 +2320,7 @@
           '/estudios/' + encodeURIComponent(idEstudio) + '/membresias',
           {
             id_usuario: usuario,
-            puede_consultar: true,
+            ...permisos,
             ...(fin ? { fecha_fin: fin } : {})
           }
         );
@@ -2216,6 +2369,477 @@
       }
     });
   };
+
+
+  // ---------- ACT91_D16_AUDITORIA_REAL ----------
+  // Auditoria real: nunca utilizar los registros AUD del prototipo.
+  const act91AuditRoles = ['Director', 'Investigador'];
+  const act91AuditLimite = 50;
+  const act91AuditUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+  const act91AuditAcciones = [
+    ['crear', 'Crear'],
+    ['leer', 'Consultar'],
+    ['actualizar', 'Modificar'],
+    ['eliminar', 'Eliminar'],
+    ['descargar', 'Descargar'],
+    ['exportar', 'Exportar'],
+    ['desenmascarar', 'Ver identidad'],
+    ['aprobar', 'Aprobar'],
+    ['rechazar', 'Rechazar'],
+    ['revocar', 'Revocar'],
+    ['login_exitoso', 'Ingreso correcto'],
+    ['login_fallido', 'Ingreso fallido'],
+    ['cierre_sesion', 'Cerrar sesión']
+  ];
+
+  const act91AuditFiltrosVacios = () => ({
+    accion: '',
+    resultado: '',
+    id_usuario: '',
+    id_estudio: '',
+    desde: '',
+    hasta: ''
+  });
+
+  let act91AuditFiltros = act91AuditFiltrosVacios();
+  let act91AuditDesplazamiento = 0;
+  let act91AuditDatos = [];
+  let act91AuditTotal = 0;
+  let act91AuditError = '';
+
+  function act91AuditFecha(valor) {
+    if (!valor || Number.isNaN(Date.parse(valor))) return '—';
+    return new Date(valor).toLocaleString('es-CL', {
+      timeZone: 'America/Santiago'
+    });
+  }
+
+  function act91AuditParametros(conPagina) {
+    const parametros = new URLSearchParams();
+
+    for (const clave of [
+      'accion', 'resultado', 'id_usuario', 'id_estudio', 'desde', 'hasta'
+    ]) {
+      if (act91AuditFiltros[clave]) {
+        parametros.set(clave, act91AuditFiltros[clave]);
+      }
+    }
+
+    if (conPagina) {
+      parametros.set('limite', String(act91AuditLimite));
+      parametros.set('desplazamiento', String(act91AuditDesplazamiento));
+    }
+
+    return parametros.toString();
+  }
+
+  async function act91AuditCargar() {
+    const respuesta = await api('GET', '/auditoria?' + act91AuditParametros(true));
+
+    if (!respuesta || !Array.isArray(respuesta.datos) ||
+        !respuesta.paginacion ||
+        !Number.isInteger(respuesta.paginacion.total) ||
+        respuesta.paginacion.total < 0 ||
+        !Number.isInteger(respuesta.paginacion.limite) ||
+        !Number.isInteger(respuesta.paginacion.desplazamiento)) {
+      throw new Error('La API devolvió un formato de auditoría inesperado.');
+    }
+
+    act91AuditDatos = respuesta.datos;
+    act91AuditTotal = respuesta.paginacion.total;
+    act91AuditError = '';
+  }
+
+  R.e5 = () => {
+    if (!R2.token || !act91AuditRoles.includes(S.role)) {
+      return shell('a3',
+        '<div class="card"><h2>Acceso no autorizado</h2>' +
+        '<p>No tienes permiso para consultar el registro de actividad.</p></div>');
+    }
+
+    const alcance = S.role === 'Investigador'
+      ? 'Únicamente eventos de los estudios donde eres responsable.'
+      : 'Eventos autorizados de todo el sistema.';
+
+    const inicio = act91AuditTotal
+      ? act91AuditDesplazamiento + 1 : 0;
+    const termino = Math.min(
+      act91AuditDesplazamiento + act91AuditDatos.length,
+      act91AuditTotal
+    );
+    const pagina = Math.floor(
+      act91AuditDesplazamiento / act91AuditLimite
+    ) + 1;
+    const paginas = Math.max(
+      1, Math.ceil(act91AuditTotal / act91AuditLimite)
+    );
+
+    return shell('e5', `<div class="card wide">
+      <h2 class="t">Registro de actividad</h2>
+      <p class="sub">${h(alcance)}
+        La bitácora es de solo lectura.</p>
+
+      <form id="act91AuditForm">
+        <div class="grid2">
+          <div class="fld">
+            <label for="act91AuditAccion">Qué se hizo</label>
+            <select id="act91AuditAccion">
+              <option value="">Todas las acciones</option>
+              ${act91AuditAcciones.map(([valor, nombre]) =>
+                `<option value="${h(valor)}"
+                  ${act91AuditFiltros.accion === valor ? 'selected' : ''}>
+                  ${h(nombre)}
+                </option>`).join('')}
+            </select>
+          </div>
+
+          <div class="fld">
+            <label for="act91AuditResultado">Resultado</label>
+            <select id="act91AuditResultado">
+              <option value="">Todos los resultados</option>
+              <option value="exito"
+                ${act91AuditFiltros.resultado === 'exito' ? 'selected' : ''}>
+                Correcto
+              </option>
+              <option value="error"
+                ${act91AuditFiltros.resultado === 'error' ? 'selected' : ''}>
+                Error
+              </option>
+            </select>
+          </div>
+
+          <div class="fld">
+            <label for="act91AuditUsuario">Usuario (identificador UUID)</label>
+            <input id="act91AuditUsuario" type="text"
+              autocomplete="off"
+              placeholder="Ej.: 123e4567-e89b-12d3-a456-426614174000"
+              value="${h(act91AuditFiltros.id_usuario)}">
+            <div class="hint">Ingresa el identificador de la cuenta.
+              Esta versión de la API no permite filtrar por correo.</div>
+          </div>
+
+          <div class="fld">
+            <label for="act91AuditEstudio">Estudio (UUID, opcional)</label>
+            <input id="act91AuditEstudio" type="text"
+              autocomplete="off"
+              placeholder="Identificador UUID del estudio"
+              value="${h(act91AuditFiltros.id_estudio)}">
+          </div>
+
+          <div class="fld">
+            <label for="act91AuditDesde">Desde</label>
+            <input id="act91AuditDesde" type="date"
+              value="${h(act91AuditFiltros.desde)}">
+          </div>
+
+          <div class="fld">
+            <label for="act91AuditHasta">Hasta</label>
+            <input id="act91AuditHasta" type="date"
+              value="${h(act91AuditFiltros.hasta)}">
+          </div>
+        </div>
+
+        <div class="acts">
+          <button type="button" class="btn s"
+            data-act="act91AuditLimpiar">Limpiar filtros</button>
+          <button type="submit" class="btn p">Aplicar filtros</button>
+        </div>
+      </form>
+
+      ${act91AuditError
+        ? `<div class="msg err" role="alert">${h(act91AuditError)}</div>`
+        : ''}
+
+      <div class="top" style="margin:18px 0 10px">
+        <div>
+          <b>Mostrando ${inicio}–${termino}
+            de ${act91AuditTotal} registros</b>
+          <div class="hint">Los resultados se consultan al servidor.</div>
+        </div>
+        <button type="button" class="btn s"
+          data-act="act91AuditExportar">Exportar CSV</button>
+      </div>
+
+      <div class="tw">
+        <table>
+          <thead>
+            <tr>
+              <th>Fecha y hora</th>
+              <th>Usuario</th>
+              <th>Acción</th>
+              <th>Entidad</th>
+              <th>Estudio</th>
+              <th>Resultado</th>
+              <th>Motivo</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${act91AuditDatos.map(a => `<tr>
+              <td>${h(act91AuditFecha(a.fecha_hora))}</td>
+              <td><code>${h(a.id_usuario || '—')}</code></td>
+              <td>${h(a.accion || '—')}</td>
+              <td>${h(a.entidad || '—')}</td>
+              <td><code>${h(a.id_estudio || '—')}</code></td>
+              <td>${h(a.resultado === 'exito' ? 'Correcto'
+                : a.resultado === 'error' ? 'Error'
+                : a.resultado || '—')}</td>
+              <td>${a.justificacion
+                ? h(a.justificacion)
+                : '<span title="No se requiere motivo para esta acción" aria-label="No se requiere motivo para esta acción">—</span>'}</td>
+            </tr>`).join('') ||
+              `<tr><td colspan="7">${
+                act91AuditError
+                  ? 'No se pudieron cargar los eventos.'
+                  : 'No hay eventos que coincidan con los filtros.'
+              }</td></tr>`}
+          </tbody>
+        </table>
+      </div>
+
+      <p class="hint">El símbolo «—» en Motivo significa
+        que no se requiere motivo para esa acción.</p>
+
+      <div class="acts">
+        <button type="button" class="btn s"
+          data-act="act91AuditAnterior"
+          ${act91AuditDesplazamiento === 0 ? 'disabled' : ''}>
+          Anterior
+        </button>
+        <span class="hint">Página ${pagina} de ${paginas}</span>
+        <button type="button" class="btn s"
+          data-act="act91AuditSiguiente"
+          ${termino >= act91AuditTotal ? 'disabled' : ''}>
+          Siguiente
+        </button>
+      </div>
+
+      <div class="acts">
+        <span class="hint">Exportar CSV descarga los registros
+          que coinciden con los filtros aplicados, no solo esta página.
+          El servidor limita la exportación a 10.000 registros.</span>
+        <button type="button" class="btn s"
+          data-act="act91AuditActualizar">Actualizar registro</button>
+      </div>
+    </div>`);
+  };
+
+  // El Investigador recibe acceso visible a su propia auditoria.
+  if (!MENU.Investigador.some(item => item[1] === 'e5')) {
+    MENU.Investigador.push(['Registro de actividad', 'e5']);
+  }
+
+  if (!QUICK.Investigador.includes('e5')) {
+    QUICK.Investigador.push('e5');
+  }
+
+  async function act91AuditAbrir() {
+    act91AuditDatos = [];
+    act91AuditTotal = 0;
+    act91AuditError = '';
+
+    try {
+      await act91AuditCargar();
+    } catch (err) {
+      act91AuditError = err.status === 403
+        ? 'Tu cuenta no tiene acceso a la bitácora. Comprueba los permisos de auditoría de tu rol.'
+        : (err.mensaje || err.message ||
+          'No se pudo consultar el registro de actividad.');
+    }
+
+    goProto('e5');
+  }
+
+  function act91AuditLeerFiltros() {
+    const obtener = id =>
+      (document.getElementById(id)?.value || '').trim();
+
+    const nuevos = {
+      accion: obtener('act91AuditAccion'),
+      resultado: obtener('act91AuditResultado'),
+      id_usuario: obtener('act91AuditUsuario'),
+      id_estudio: obtener('act91AuditEstudio'),
+      desde: obtener('act91AuditDesde'),
+      hasta: obtener('act91AuditHasta')
+    };
+
+    if (nuevos.accion &&
+        !act91AuditAcciones.some(([clave]) => clave === nuevos.accion)) {
+      throw new Error('Selecciona una acción válida.');
+    }
+
+    if (nuevos.resultado &&
+        !['exito', 'error'].includes(nuevos.resultado)) {
+      throw new Error('Selecciona un resultado válido.');
+    }
+
+    if (nuevos.id_usuario && !act91AuditUuid.test(nuevos.id_usuario)) {
+      throw new Error('El identificador de usuario debe ser un UUID válido.');
+    }
+
+    if (nuevos.id_estudio && !act91AuditUuid.test(nuevos.id_estudio)) {
+      throw new Error('El identificador del estudio debe ser un UUID válido.');
+    }
+
+    if (nuevos.desde && nuevos.hasta && nuevos.desde > nuevos.hasta) {
+      throw new Error('La fecha Desde no puede ser posterior a Hasta.');
+    }
+
+    return nuevos;
+  }
+
+  async function act91AuditExportar() {
+    const parametros = act91AuditParametros(false);
+    const ruta = API + '/auditoria/exportar' +
+      (parametros ? '?' + parametros : '');
+
+    let respuesta;
+
+    try {
+      respuesta = await fetch(ruta, {
+        method: 'GET',
+        headers: { Authorization: 'Bearer ' + R2.token },
+        cache: 'no-store'
+      });
+    } catch (_) {
+      throw new Error('No se pudo conectar con la API de auditoría.');
+    }
+
+    if (!respuesta.ok) {
+      let detalle = {};
+      try { detalle = await respuesta.json(); } catch (_) {}
+
+      throw new Error(
+        detalle.error?.mensaje ||
+        'La exportación CSV fue rechazada (HTTP ' + respuesta.status + ').'
+      );
+    }
+
+    const tipo = respuesta.headers.get('content-type') || '';
+    if (!tipo.toLowerCase().includes('text/csv')) {
+      throw new Error('El servidor no devolvió un archivo CSV válido.');
+    }
+
+    const archivo = await respuesta.blob();
+    if (!archivo.size) throw new Error('El CSV recibido está vacío.');
+
+    const enlace = URL.createObjectURL(archivo);
+
+    try {
+      const a = document.createElement('a');
+      a.href = enlace;
+      a.download = 'auditoria.csv';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+    } finally {
+      setTimeout(() => URL.revokeObjectURL(enlace), 30000);
+    }
+
+    toast('Descarga de auditoría CSV iniciada.', 'ok');
+  }
+
+  const act91AuditGoAnterior = go;
+
+  go = function(id) {
+    if (id === 'a1') {
+      act91AuditDatos = [];
+      act91AuditTotal = 0;
+      act91AuditError = '';
+      act91AuditDesplazamiento = 0;
+      act91AuditFiltros = act91AuditFiltrosVacios();
+      return act91AuditGoAnterior(id);
+    }
+
+    if (id !== 'e5') return act91AuditGoAnterior(id);
+
+    if (!R2.token || !act91AuditRoles.includes(S.role) ||
+        R2.usuario?.debe_cambiar_password) {
+      toast('No tienes permiso para consultar el registro.', 'err');
+      return;
+    }
+
+    return conEspera(act91AuditAbrir);
+  };
+
+  document.addEventListener('submit', e => {
+    if (e.target?.id !== 'act91AuditForm') return;
+
+    e.preventDefault();
+    e.stopPropagation();
+    e.stopImmediatePropagation();
+
+    if (ocupado || !R2.token ||
+        !act91AuditRoles.includes(S.role)) return;
+
+    try {
+      act91AuditFiltros = act91AuditLeerFiltros();
+      act91AuditDesplazamiento = 0;
+      conEspera(act91AuditAbrir);
+    } catch (err) {
+      toast(err.message, 'err');
+    }
+  }, true);
+
+  const act91AuditAccionesUI = new Set([
+    'act91AuditActualizar',
+    'act91AuditLimpiar',
+    'act91AuditAnterior',
+    'act91AuditSiguiente',
+    'act91AuditExportar'
+  ]);
+
+  document.addEventListener('click', e => {
+    const boton = e.target.closest('[data-act]');
+    if (!boton || !act91AuditAccionesUI.has(boton.dataset.act)) return;
+
+    e.preventDefault();
+    e.stopPropagation();
+    e.stopImmediatePropagation();
+
+    if (ocupado || !R2.token ||
+        !act91AuditRoles.includes(S.role)) return;
+
+    const accion = boton.dataset.act;
+
+    if (accion === 'act91AuditLimpiar') {
+      act91AuditFiltros = act91AuditFiltrosVacios();
+      act91AuditDesplazamiento = 0;
+      conEspera(act91AuditAbrir);
+      return;
+    }
+
+    if (accion === 'act91AuditAnterior') {
+      if (!act91AuditDesplazamiento) return;
+      act91AuditDesplazamiento = Math.max(
+        0, act91AuditDesplazamiento - act91AuditLimite
+      );
+      conEspera(act91AuditAbrir);
+      return;
+    }
+
+    if (accion === 'act91AuditSiguiente') {
+      if (act91AuditDesplazamiento + act91AuditLimite >= act91AuditTotal) {
+        return;
+      }
+      act91AuditDesplazamiento += act91AuditLimite;
+      conEspera(act91AuditAbrir);
+      return;
+    }
+
+    if (accion === 'act91AuditExportar') {
+      conEspera(async () => {
+        try {
+          await act91AuditExportar();
+        } catch (err) {
+          toast(err.message || 'No se pudo descargar el CSV.', 'err');
+        }
+      });
+      return;
+    }
+
+    conEspera(act91AuditAbrir);
+  }, true);
 
   // Arranque: siempre desde el ingreso
   S.err = false; goProto('a1');

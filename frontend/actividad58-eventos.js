@@ -35,6 +35,22 @@
       throw new Error('La evidencia debe ser PDF, JPEG o PNG y no superar 10 MB.');
     }
   }
+  // H-17: confirmar antes de registrar un retiro irreversible.
+  async function ejecutarEventoConfirmado(tipo, confirmar, registrar) {
+    if (!['retirar', 'reconsentir'].includes(tipo)) {
+      throw new Error('Evento de consentimiento inválido.');
+    }
+    if (typeof registrar !== 'function') {
+      throw new Error('Falta la operación de registro.');
+    }
+    if (tipo === 'retirar') {
+      if (typeof confirmar !== 'function') return false;
+      if ((await confirmar()) !== true) return false;
+    }
+    await registrar();
+    return true;
+  }
+
   function soloCampos(datos, permitidos) {
     const resultado = {};
     for (const key of permitidos) {
@@ -60,5 +76,5 @@
     if (status === 404) return 'No se encontró el recurso. Actualiza la ficha y vuelve a intentar.';
     return String(error?.mensaje || error?.message || 'No se pudo completar la operación.');
   }
-  return { validarMotivo, validarJustificacion, validarEvidenciaEvento, soloContacto, soloIdentidad, mensajeError };
+  return { validarMotivo, validarJustificacion, validarEvidenciaEvento, ejecutarEventoConfirmado, soloContacto, soloIdentidad, mensajeError };
 });
