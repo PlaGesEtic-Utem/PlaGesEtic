@@ -1,9 +1,93 @@
-# plaGesEtic · Backend base
+# plaGesEtic · Backend
+
+API en Node.js 20 + Express y PostgreSQL 16. Documentación operativa de la actividad 92, revisada contra `develop`, commit `6af4733f56f325eaedd45c0186dbfcbe5a7dcf44`.
+
+## Levantar el entorno
+
+Para una primera instalación, seguir la [guía de Windows](../docs/instalacion.md), que incluye configuración de secretos, carga SQL y cuentas de prueba.
+
+Desde `backend/`, con `.env` ya configurado:
+
+```powershell
+docker compose up -d --build
+docker compose ps
+Invoke-RestMethod http://localhost:3000/salud
+```
+
+`db` ejecuta PostgreSQL y `api` ejecuta el servidor. Los scripts `db/init/` se aplican solo al crear el volumen vacío. No confundir reiniciar contenedores con migrar una base existente.
+
+## Variables de entorno
+
+Copiar `.env.example` a `.env` solo en un entorno nuevo. El archivo `.env` es local y no se publica.
+
+| Variable | Uso |
+|---|---|
+| `NODE_ENV` | `development` para la instalación y los scripts sintéticos de esta guía. |
+| `PORT` | Mantener 3000 con el mapeo de puertos actual de Compose. |
+| `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD` | Base, propietario y contraseña usados al inicializar PostgreSQL. |
+| `DB_NAME`, `DB_USER`, `DB_PASSWORD` | Base y usuario restringido de la aplicación. |
+| `DB_HOST`, `DB_PORT` | Compose fija el host `db`; puerto interno 5432. |
+| `DB_PUERTO_HOST` | Puerto publicado en Windows; permite usar 5433 si 5432 está ocupado. |
+| `JWT_SECRET`, `JWT_EXPIRA_EN` | Secreto propio de firma y duración máxima configurada del token. |
+| `CLAVE_CIFRADO` | Clave propia de 32 bytes en base64; conservarla mientras existan datos cifrados con ella. |
+| `ORIGEN_PERMITIDO` | Origen de la interfaz; ejemplo local `http://localhost:8080`. |
+| `ALMACENAMIENTO_DIR` | Compose fija `/app/almacenamiento`, persistido en volumen. |
+| `DOMINIOS_PERMITIDOS` | Lista opcional separada por comas que lee la configuración; revisar su uso antes de restringir cuentas. |
+
+En producción, la configuración rechaza secretos de ejemplo y JWT demasiado corto. El servidor frontend de demo y las utilidades de cuentas sintéticas son exclusivamente de desarrollo. Esta guía no certifica un despliegue productivo.
+
+## Organización y datos
+
+- `src/routes/`, `controllers/`, `services/` y `repositories/`: rutas, solicitudes, reglas de negocio y acceso SQL.
+- `src/middlewares/`: autenticación, permisos, auditoría, privacidad y errores.
+- `db/init/`: inicialización de una base nueva.
+- `db/actualizaciones/`: cambios para bases existentes; revisar con el responsable técnico.
+- `db/dev/`: datos sintéticos; la carga puede borrar registros de prueba anteriores.
+- `scripts/`: preparación de cuentas, códigos de prueba y verificadores.
+- `test/`: pruebas automatizadas; `pruebas/`: casos HTTP y archivos auxiliares.
+
+El esquema actual ya incluye cambios de inicialización. No ejecutar todas las actualizaciones sobre una instalación nueva por defecto. Para una base antigua, registrar la versión de origen y aplicar únicamente las migraciones que correspondan.
+
+## Pruebas
+
+Desde `backend/`, instalar dependencias locales y ejecutar la suite:
+
+```powershell
+npm.cmd ci
+npm.cmd test
+```
+
+La imagen de la API no copia la carpeta `test/`; no se debe asumir que `docker compose exec api npm test` ejecuta esta suite. La prueba de base real requiere configuración adicional:
+
+```powershell
+$env:DB_HOST = 'localhost'
+$env:DB_PORT = '5432'
+$env:TEST_BD_REAL = '1'
+node --env-file=.env --test
+Remove-Item Env:TEST_BD_REAL
+Remove-Item Env:DB_HOST
+Remove-Item Env:DB_PORT
+```
+
+Si se configuró `DB_PUERTO_HOST=5433`, usar 5433 en la variable de esta terminal. Utilizar solo una base de desarrollo: esta prueba inserta auditoría persistente. Revisar los resultados y registrar commit, entorno y evidencias; esta edición documental no ejecutó la suite ni acredita su aprobación.
+
+## Documentación relacionada
+
+- [Instalación paso a paso](../docs/instalacion.md).
+- [Interfaz](../frontend/README.md).
+- [Decisiones de arquitectura](../docs/decisiones/README.md).
+- [Controles de seguridad](../docs/seguridad/controles.md).
+
+## Historial por actividad
+
+La siguiente copia conserva el README anterior para trazabilidad. **Es material histórico, no instrucciones operativas vigentes.** Incluye referencias a funcionalidades que entonces estaban pendientes, una demo entregada fuera del repositorio y comandos Bash con `<` que no deben copiarse en PowerShell. Para instalar hoy usar las secciones anteriores y la guía enlazada. No interpretar las marcas de «listo» del historial como una validación nueva.
+
+### plaGesEtic · Backend base
 
 API de plaGesEtic (Observatorio UX / UXLab UTEM) en **Node.js + Express + PostgreSQL**, con Docker (ADR-001).
 Esqueleto de la Actividad N.º 42 (miércoles 07/10/2026 · Benjamín Barrientos). Rama: `feature/backend-base`.
 
-## Levantar el entorno
+#### Levantar el entorno
 
 Requisitos: Docker Desktop (o Docker Engine con Compose).
 
@@ -11,7 +95,7 @@ Requisitos: Docker Desktop (o Docker Engine con Compose).
 cp .env.example .env          # y cambiar TODAS las contraseñas
 docker compose up --build
 curl http://localhost:3000/salud
-# {"estado":"ok","base_datos":"ok","version":"0.1.0","fecha":"..."}
+### {"estado":"ok","base_datos":"ok","version":"0.1.0","fecha":"..."}
 ```
 
 Esto crea dos contenedores: `db` (PostgreSQL 16, con hora de Chile) y `api` (Node 20). La API espera a que la base esté lista antes de arrancar.
@@ -32,7 +116,7 @@ Si ya tienes PostgreSQL instalado en tu equipo, detenlo o cambia el puerto `5432
 
 Sin Docker: PostgreSQL local con los scripts anteriores (en orden), `npm install` y `npm start`, con `DB_HOST=localhost` en `.env`.
 
-## Variables de entorno
+#### Variables de entorno
 
 Se definen en `.env` (nunca se sube al repositorio; el modelo es `.env.example`).
 
@@ -47,7 +131,7 @@ Se definen en `.env` (nunca se sube al repositorio; el modelo es `.env.example`)
 
 Si falta una variable obligatoria, la API falla al arrancar.
 
-## Estructura
+#### Estructura
 
 ```
 src/
@@ -63,7 +147,7 @@ db/init/         scripts de la base que Docker ejecuta la primera vez
 test/            pruebas (npm test)
 ```
 
-## Cadena de middlewares (Middlewares v3)
+#### Cadena de middlewares (Middlewares v3)
 
 ```
 /salud ─────────────────────────────────────────────── pública, sin auditoría
@@ -77,7 +161,7 @@ auditoría ─ se arma al entrar, se inserta al terminar (también 401 y 403)
 
 Los middlewares están implementados y cubiertos por `test/seguridad.test.js` (401, 403, auditoría, privacidad y bitácora de solo lectura). Los errores pasan por `manejadorErrores`, que les da formato común sin detalles internos.
 
-## Cómo proteger una ruta nueva
+#### Cómo proteger una ruta nueva
 
 En `src/routes/protegidas.js`:
 
@@ -96,7 +180,7 @@ Pasos:
 4. Lanza los errores con `new ErrorApi(status, 'CODIGO', 'Mensaje')` y `next(...)`, para que salgan con el formato común.
 5. Agrega pruebas siguiendo `test/seguridad.test.js`: 401 sin token, 403 sin permiso, 403 sin membresía y fila de auditoría en éxito y en rechazo.
 
-## Errores
+#### Errores
 
 Todas las respuestas de error usan el mismo formato, sin detalles internos:
 
@@ -106,7 +190,7 @@ Todas las respuestas de error usan el mismo formato, sin detalles internos:
 
 Códigos: `SOLICITUD_INVALIDA` 400 · `NO_AUTENTICADO` 401 · `SIN_PERMISO` 403 · `NO_ENCONTRADO` 404 · `CONFLICTO` 409 · `TIPO_NO_PERMITIDO` 415 · `ERROR_INTERNO` 500 · `SERVICIO_NO_DISPONIBLE` 503.
 
-## Probar a mano (visual, solo desarrollo)
+#### Probar a mano (visual, solo desarrollo)
 
 Mientras no esté integrado el login de la Actividad 40, se prueba con una **sesión de prueba**.
 
@@ -146,7 +230,7 @@ Mientras no esté integrado el login de la Actividad 40, se prueba con una **ses
    docker compose exec -T db psql -U plagesetic_owner -d plagesetic < db/actualizaciones/act57_cadena_auditoria.sql
    ```
 
-### Ingresar al sistema con el login real (Actividad 46)
+##### Ingresar al sistema con el login real (Actividad 46)
 
 `sesion-prueba.js` sigue sirviendo como atajo, pero el ingreso de verdad ya funciona en dos pasos:
 
@@ -183,13 +267,13 @@ Volver a cargar `datos_prueba.sql` deja la base como al inicio: también borra l
 
 `db/dev/`, `scripts/sesion-prueba.js`, `scripts/usuarios-prueba.js` y `scripts/codigo-totp.js` son **solo para desarrollo**: se niegan a correr en producción.
 
-## Actividad 83 — Preparación de la demo del MVP (Hito 4)
+#### Actividad 83 — Preparación de la demo del MVP (Hito 4)
 
 Esta sección reúne los cuatro comandos necesarios para preparar la demostración con datos sintéticos en un entorno **exclusivamente de desarrollo**. Ejecútalos desde la carpeta `backend/`, con Docker Desktop o Docker Engine + Compose instalados.
 
 **Antes de comenzar:** crea el archivo `.env` a partir de `.env.example` y configura las contraseñas y claves de desarrollo. Usa una base de datos descartable, no una que contenga avances que quieras conservar. Para aislar esta demo se utiliza el nombre de proyecto Docker `plagesetic_hito4`; comprueba que los puertos configurados en `.env` estén disponibles.
 
-### Preparación en cuatro comandos (en orden)
+##### Preparación en cuatro comandos (en orden)
 
 1. **Levantar PostgreSQL y la API:**
 
@@ -224,7 +308,7 @@ El paso 3 incorpora al estudio `EST-01` cuatro participaciones activas: `EXP-901
 - Para verificar los contenedores, usa `docker compose -p plagesetic_hito4 ps`. Para el login real, sigue la sección «Ingresar al sistema con el login real (Actividad 46)».
 - La preparación debe reproducirse en un **segundo computador del equipo** con una copia de la rama que contenga `db/dev/datos_demo.sql` y este README, su propio `.env` y los cuatro comandos anteriores. La prueba en el computador de desarrollo no sustituye esa comprobación.
 
-## Pruebas
+#### Pruebas
 
 ```bash
 npm test
@@ -240,7 +324,7 @@ TEST_BD_REAL=1 node --env-file=.env --test
 
 Esa prueba inserta una fila en `auditoria` que no se puede borrar, así que úsala en una base de desarrollo.
 
-## Pendiente (fuera de este esqueleto)
+#### Pendiente (fuera de este esqueleto)
 
 | Qué | Quién · cuándo |
 |---|---|
