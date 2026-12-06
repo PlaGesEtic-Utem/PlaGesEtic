@@ -54,6 +54,7 @@ FROM (VALUES
   ('Investigador','identidad','crear','global'),         -- registrar y buscar (devuelve solo el UX Lab ID)
   ('Investigador','identidad','leer','estudio'),          -- desenmascarar SOLO con autorización ver_identidad (ADR-002, D13)
   ('Investigador','contacto_participante','leer','estudio'), -- solo el responsable del estudio, con motivo (D8, D12)
+  ('Investigador','auditoria','leer','estudio'),          -- D16: solo la bitácora de los estudios donde es responsable
   ('Investigador','representacion','crear','global'),
   ('Investigador','participacion','crear','estudio'),
   ('Investigador','participacion','leer','estudio'),
