@@ -1880,7 +1880,7 @@
       .map(r => `<option value="${h(r)}" ${r === u.nombre_rol ? 'selected' : ''}>${h(r)}</option>`)
       .join('');
 
-    return `<tr>
+    return `<tr data-act73-user="${h(u.id_usuario)}">
       <td><b>${h(u.nombre)}</b><div class="hint">${h(u.correo)}</div></td>
       <td>${puedeGestionar && !esPropio
         ? `<select data-act73-rol="1" aria-label="Rol de ${h(u.correo)}">${opcionesRol}</select>
@@ -1925,13 +1925,35 @@
         su aplicación autenticadora en su próximo inicio de sesión.
       </div>` : ''}
 
+      <div class="fld" style="display:flex;flex-wrap:wrap;gap:12px;align-items:flex-end;margin-bottom:14px">
+        <label style="flex:2;min-width:190px" for="act73-buscar">Buscar por nombre o correo
+          <input id="act73-buscar" type="search" autocomplete="off"
+            placeholder="Escribe un nombre o correo">
+        </label>
+        <label style="flex:1;min-width:145px" for="act73-filtro-rol">Filtrar por rol
+          <select id="act73-filtro-rol"><option value="">Todos los roles</option>
+            ${act73Roles.map(rol => `<option value="${h(rol)}">${h(rol)}</option>`).join('')}
+          </select>
+        </label>
+        <label style="flex:1;min-width:145px" for="act73-filtro-estado">Filtrar por estado
+          <select id="act73-filtro-estado"><option value="">Todos los estados</option>
+            <option value="Activa">Activa</option><option value="Bloqueada">Bloqueada</option>
+            <option value="Vencida">Vencida</option>
+          </select>
+        </label>
+      </div>
+      <p id="act73-cuentas-contador" class="hint" role="status" aria-live="polite">
+        ${act73Usuarios.length} cuentas disponibles
+      </p>
       <div class="tw"><table>
         <thead><tr>
           <th>Nombre / correo</th><th>Rol</th><th>Estado</th>
           <th>MFA</th><th>Vence</th><th>Acciones</th>
         </tr></thead>
-        <tbody>${act73Usuarios.map(act73FilaUsuario).join('') ||
-          '<tr><td colspan="6">No hay cuentas disponibles.</td></tr>'}</tbody>
+        <tbody id="act73-cuentas-filas">${act73Usuarios.map(act73FilaUsuario).join('') ||
+          '<tr><td colspan="6">No hay cuentas disponibles.</td></tr>'}
+          <tr id="act73-sin-resultados" style="display:none"><td colspan="6">No hay cuentas que coincidan con los filtros.</td></tr>
+        </tbody>
       </table></div>
 
       <div class="hint" style="margin-top:12px">
@@ -1943,6 +1965,39 @@
 
   R.e1 = () => act73RenderUsuarios('e1');
   R.e3 = () => act73RenderUsuarios('e3');
+
+  // H-01, U11 y U21: búsquedas y filtros locales sobre cuentas reales, sin UUID visible.
+  function act73AplicarFiltros() {
+    const campo = document.getElementById('act73-buscar');
+    if (!campo) return;
+    const texto = campo.value.trim().toLocaleLowerCase('es');
+    const rol = document.getElementById('act73-filtro-rol')?.value || '';
+    const estado = document.getElementById('act73-filtro-estado')?.value || '';
+    let visibles = 0;
+    document.querySelectorAll('#act73-cuentas-filas tr[data-act73-user]').forEach(fila => {
+      const usuario = act73Usuarios.find(u => u.id_usuario === fila.dataset.act73User);
+      if (!usuario) { fila.style.display = 'none'; return; }
+      const coincideNombre = [usuario.nombre, usuario.correo]
+        .some(valor => String(valor || '').toLocaleLowerCase('es').includes(texto));
+      const coincideRol = !rol || usuario.nombre_rol === rol;
+      const coincideEstado = !estado || window.PlaGesAct80Jueves.estadoCuenta(usuario) === estado;
+      const mostrar = coincideNombre && coincideRol && coincideEstado;
+      fila.style.display = mostrar ? '' : 'none';
+      if (mostrar) visibles += 1;
+    });
+    const contador = document.getElementById('act73-cuentas-contador');
+    if (contador) contador.textContent = visibles + ' de ' + act73Usuarios.length + ' cuentas';
+    const vacio = document.getElementById('act73-sin-resultados');
+    if (vacio) vacio.style.display = visibles === 0 && act73Usuarios.length > 0 ? '' : 'none';
+  }
+
+  document.addEventListener('input', e => {
+    if (e.target?.id === 'act73-buscar') act73AplicarFiltros();
+  });
+  document.addEventListener('change', e => {
+    if (['act73-filtro-rol', 'act73-filtro-estado'].includes(e.target?.id))
+      act73AplicarFiltros();
+  });
 
   R.e2 = () => shell('e2', `<div class="card">
     <h2 class="t">Crear cuenta</h2>
