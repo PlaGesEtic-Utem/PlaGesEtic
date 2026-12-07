@@ -81,9 +81,9 @@ test('Act91: HTTP real + PostgreSQL (H-01, H-18, H-20)', {
       'INSERT INTO security_schema.usuario ' +
       '(id_usuario, nombre, correo, hash_password, debe_cambiar_password, ' +
       'mfa_activo, id_rol, activo, fecha_creacion, fecha_expiracion) ' +
-      "VALUES ($1, $2, $3, 'hash-ci-no-autenticable', false, true, " +
-      '(SELECT id_rol FROM security_schema.rol WHERE nombre_rol=$2), true, now(), ' +
-      "CASE WHEN $2 = 'Estudiante' THEN now() + interval '30 days' ELSE NULL END)",
+      "VALUES ($1, $2::text, $3, 'hash-ci-no-autenticable', false, true, " +
+      '(SELECT id_rol FROM security_schema.rol WHERE nombre_rol=$2::text), true, now(), ' +
+      "CASE WHEN $2::text = 'Estudiante' THEN now() + interval '30 days' ELSE NULL END)",
       [usuario, rol + ' de prueba', correo(rol)]
     );
   }
