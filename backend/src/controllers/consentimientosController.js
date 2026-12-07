@@ -20,4 +20,13 @@ const registrarEvento = envolver(async (req, res) => {
   res.status(201).json(evento);
 });
 
-module.exports = { registrar, listar, registrarEvento };
+const repo = require('../repositories/consentimientosRepository');
+
+// GET /estudios/:idEstudio/participaciones/resumen-consentimientos
+// El middleware RBAC de la ruta autoriza antes de consultar.
+const resumenEstudio = envolver(async (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  res.json(await repo.resumenPorEstudio(req.params.idEstudio));
+});
+
+module.exports = { registrar, listar, registrarEvento, resumenEstudio };
