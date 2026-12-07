@@ -23,7 +23,8 @@ module.exports = () => {
     requierePermiso({ recurso: 'estudio', accion: 'leer', permisoEstudio: 'puede_consultar' }),
     (req, res) => {
       res.set('Cache-Control', 'no-store');
-      const rolAdmitido = ['Director', 'Investigador', 'Asistente'].includes(req.usuario.nombre_rol);
+      // Solo estos roles tienen documento_consentimiento/crear en los permisos base.
+      const rolAdmitido = ['Director', 'Investigador'].includes(req.usuario.nombre_rol);
       const accesoGlobal = req.acceso?.alcance === 'global';
       res.json({ puede_cargar: rolAdmitido &&
         (accesoGlobal || req.acceso?.permisos?.puede_cargar === true) });
