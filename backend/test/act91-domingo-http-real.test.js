@@ -262,6 +262,15 @@ test('Act91: HTTP real + PostgreSQL (H-01, H-18, H-20)', {
     assert.equal(r.estado, 400, JSON.stringify(r.datos));
   });
 
+  await t.test('H-18: Director sin permiso de consentimiento conserva acceso a capacidad', async () => {
+    const consentimiento = await pedir('Director',
+      '/participaciones/' + ids.participacion + '/consentimientos');
+    assert.equal(consentimiento.estado, 403, JSON.stringify(consentimiento.datos));
+    const capacidad = await pedir('Director', identidad);
+    assert.equal(capacidad.estado, 200, JSON.stringify(capacidad.datos));
+    assert.deepEqual(capacidad.datos, { permitido: true });
+    assert.equal(capacidad.cache, 'no-store');
+  });
   await t.test('H-18: director habilitado, respuesta no revela identidad', async () => {
     const r = await pedir('Director', identidad);
     assert.equal(r.estado, 200, JSON.stringify(r.datos));
