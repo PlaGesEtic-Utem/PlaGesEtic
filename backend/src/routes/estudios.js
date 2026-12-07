@@ -18,6 +18,17 @@ module.exports = () => {
   // Listar: cualquier usuario con sesión. El servicio filtra: alcance global ve todos; el resto, solo sus membresías.
   r.get('/', marcarAuditoria('estudio', 'leer'), c.listar);
 
+  // H-20: exponer solo la capacidad de carga del usuario autenticado, nunca la de terceros.
+  r.get('/:idEstudio/permisos-actuales', marcarAuditoria('estudio', 'leer'),
+    requierePermiso({ recurso: 'estudio', accion: 'leer', permisoEstudio: 'puede_consultar' }),
+    (req, res) => {
+      res.set('Cache-Control', 'no-store');
+      const rolAdmitido = ['Director', 'Investigador', 'Asistente'].includes(req.usuario.nombre_rol);
+      const accesoGlobal = req.acceso?.alcance === 'global';
+      res.json({ puede_cargar: rolAdmitido &&
+        (accesoGlobal || req.acceso?.permisos?.puede_cargar === true) });
+    });
+
   // Ver detalle: membresía con puede_consultar (o alcance global).
   r.get('/:idEstudio', marcarAuditoria('estudio', 'leer'),
     requierePermiso({ recurso: 'estudio', accion: 'leer', permisoEstudio: 'puede_consultar' }), c.obtener);
