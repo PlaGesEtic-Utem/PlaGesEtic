@@ -36,6 +36,17 @@ async function buscarPorUsuario(idUsuario, idEstudio) {
   return rows[0] || null;
 }
 
+async function usuarioParaMembresiaPorCorreo(correo) {
+  // Búsqueda exacta por correo, sin exponer el directorio completo de cuentas.
+  const { rows } = await db.query(
+    `SELECT u.id_usuario, u.activo, u.fecha_expiracion, r.nombre_rol
+       FROM security_schema.usuario u
+       JOIN security_schema.rol r ON r.id_rol = u.id_rol
+      WHERE lower(u.correo) = lower($1)
+      LIMIT 1`, [correo]);
+  return rows[0] || null;
+}
+
 async function usuarioParaMembresia(idUsuario) {
   const { rows } = await db.query(
     `SELECT u.id_usuario, u.activo, u.fecha_expiracion, r.nombre_rol
@@ -86,4 +97,4 @@ async function revocar(idMembresia) {
       WHERE id_membresia = $1 AND (fecha_fin IS NULL OR fecha_fin >= CURRENT_DATE)`, [idMembresia]);
 }
 
-module.exports = { listar, obtener, buscarPorUsuario, usuarioParaMembresia, responsableDelEstudio, guardar, revocar, actualizarPermisos };
+module.exports = { listar, obtener, buscarPorUsuario, usuarioParaMembresia, usuarioParaMembresiaPorCorreo, responsableDelEstudio, guardar, revocar, actualizarPermisos };
