@@ -18,9 +18,22 @@
 - Sintaxis de los seis archivos JavaScript funcionales modificados: verificada con el parser V8, sin errores.
 - 18 comprobaciones aisladas con repositorios y consultas simuladas: asignación por correo, entradas inválidas, denegación/aceptación de capacidad de identidad y ausencia de datos personales en la respuesta; todas satisfactorias.
 - 5 comprobaciones estáticas de la nueva suite del frontend: satisfactorias.
-- Pruebas añadidas al repositorio: `backend/test/act91-domingo-permisos.test.js` y `frontend/test/act91-domingo-ux.test.js`.
+- Pruebas añadidas al repositorio: `backend/test/act91-domingo-permisos.test.js`, `frontend/test/act91-domingo-ux.test.js` y `backend/test/act91-domingo-http-real.test.js`.
 
-**Sin verificar aquí:** ejecución integral de `npm test` en Node, pruebas con PostgreSQL real, navegación por roles, flujos de privacidad completos y revisión de Felipe Cruz. La sintaxis y los mocks no reemplazan estas validaciones.
+## Pruebas automáticas y funcionales reales (7 de diciembre de 2026)
+
+GitHub Actions: https://github.com/PlaGesEtic-Utem/PlaGesEtic/actions/runs/47741280043
+
+- **Frontend:** 67 de 67 pruebas aprobadas.
+- **Backend:** 172 aprobadas; 0 fallidas; 2 omitidas (incluida la suite funcional, que solo corre en CI con PostgreSQL) y 1 marcada TODO.
+- **Funcionales HTTP + PostgreSQL 16 real:** 19 de 19 escenarios aprobados, cero fallos; Node contabiliza 20 pruebas al incluir la prueba contenedora.
+- **H-01:** creación de membresía por correo exacto/normalizado, rechazo de cuenta inexistente, duplicado y entradas inválidas.
+- **H-20:** Investigador con y sin `puede_cargar`, Asistente con membresía pero sin RBAC específico de PDF, Director sin permiso específico, usuario sin membresía, POST rechazado y **carga exitosa de un PDF sintético**, seguida de consulta de la versión registrada.
+- **H-18:** Director autorizado, Investigador/Asistente sin autorización, autorización vigente, autorización vencida, POST permitido con descifrado sintético, POST prohibido sin autorización y respuesta de capacidad sin datos personales.
+- **Auditoría real:** se verificó la justificación y la autorización registradas para el desenmascaramiento permitido; PostgreSQL rechazó UPDATE y DELETE sobre su registro.
+- **Correcciones encontradas al probar:** H-20 ahora consulta `documento_consentimiento/crear` en la matriz RBAC real; la capacidad H-18 utiliza `participacion/leer` para permitir al Director consultar la ficha. Ambas correcciones quedaron incluidas en las pruebas aprobadas.
+
+**Pendiente de verificación humana:** experiencia visual en navegador, lectura de avisos, buscadores/filtros en la interfaz y revisión de Felipe Cruz. No se ha hecho el merge del PR #77.
 
 ## Comprobaciones recomendadas antes del merge
 
@@ -32,7 +45,7 @@ node --test frontend/test/*.test.js
 cd backend && npm test
 ```
 
-Luego probar con cuentas y estudios sintéticos: Investigador con/sin permiso de carga, Director, Asistente con autorización vigente y vencida de `ver_identidad`; verificar que se muestre u oculte la acción correctamente, que el POST deniegue accesos indebidos y que el historial muestre evidencia solo cuando exista un hash válido.
+Los escenarios de API con cuentas y estudios sintéticos se automatizaron contra PostgreSQL real. Como cierre manual, revisar en navegador los avisos de permisos, la acción «Desenmascarar», el buscador/filtros de usuarios y el indicador de evidencia. Felipe Cruz debe verificar y marcar los hallazgos antes de integrar.
 
 ## Trabajo de Benjamín Arias reservado para el lunes 7
 
