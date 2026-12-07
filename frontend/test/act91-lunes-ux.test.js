@@ -12,6 +12,14 @@ test('U04: acceso para agregar participante solo desde estudio activo y aprobado
   assert.match(fuente, /S\.b0pick = estudio\.id;\s*go\('b0'\);/);
 });
 
+test('U07: muestra resumen agregado de consentimiento con API por estudio', () => {
+  assert.match(fuente, /resumen-consentimientos/);
+  assert.match(fuente, /act91LunesResumenEstudio === S\.ceId/);
+  assert.match(fuente, /Resumen de consentimientos del estudio/);
+  assert.match(fuente, /Resume el consentimiento, no el asentimiento de menores/);
+  assert.match(fuente, /Un error de resumen no debe bloquear la consulta de participantes/);
+});
+
 test('U12: sin consentimiento previo no ofrece reconsentimiento', () => {
   assert.match(fuente, /estados\.some\(x => x\.tipo === 'consentimiento' && x\.estado/);
   assert.match(fuente, /!\['revocado', 'sin_registro'\]\.includes\(x\.estado\)/);
