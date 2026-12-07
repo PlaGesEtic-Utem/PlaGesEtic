@@ -279,7 +279,7 @@
       }
       navigator.clipboard.writeText(textoCodigos)
         .then(() => toast('Códigos copiados. Guárdalos en un lugar seguro.', 'ok'))
-        .catch(() => toast('No se pudieron copiar. Prueba la descarga segura.', 'err'));
+        .catch(() => toast('No se pudieron copiar. Puedes descargarlos y proteger el archivo.', 'err'));
       return;
     }
     const archivo = new Blob([textoCodigos], { type: 'text/plain;charset=utf-8' });
