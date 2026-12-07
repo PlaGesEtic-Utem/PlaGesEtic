@@ -21,6 +21,10 @@ test('Act91: HTTP real + PostgreSQL (H-01, H-18, H-20)', {
   assert.equal(process.env.CI, 'true',
     'Prohibido ejecutar esta prueba fuera de GitHub Actions');
 
+  const carpetaTemporal = path.join(require('node:os').tmpdir(),
+    'plagesetic-act91-ci-' + crypto.randomBytes(6).toString('hex'));
+  process.env.ALMACENAMIENTO_DIR = carpetaTemporal;
+
   const { Pool } = require('pg');
   const jwt = require('jsonwebtoken');
   const { cifrar, huella } = require('../src/utils/cifrado');
@@ -43,6 +47,7 @@ test('Act91: HTTP real + PostgreSQL (H-01, H-18, H-20)', {
     }
     await cerrarPool();
     await admin.end();
+    await fs.promises.rm(carpetaTemporal, { recursive: true, force: true });
   });
 
   const init = ['01_esquema_der_v3.sql', '02_restricciones_der_v3.sql',
@@ -309,4 +314,77 @@ test('Act91: HTTP real + PostgreSQL (H-01, H-18, H-20)', {
     const post = await pedir('Asistente', desenmascarar, 'POST', motivo);
     assert.equal(post.estado, 403, JSON.stringify(post.datos));
   });
+  await t.test('H-20: investigador puede subir PDF sintetico y consultar su version', async () => {
+    // PDF simple valido, con referencias y tabla xref calculadas.
+    const objetos = [
+      '<< /Type /Catalog /Pages 2 0 R >>',
+      '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+      '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] >>'
+    ];
+    let cuerpoPdf = '%PDF-1.4\n';
+    const desplazamientos = [0];
+    for (let n = 0; n < objetos.length; n++) {
+      desplazamientos.push(Buffer.byteLength(cuerpoPdf));
+      cuerpoPdf += (n + 1) + ' 0 obj\n' + objetos[n] + '\nendobj\n';
+    }
+    const inicioXref = Buffer.byteLength(cuerpoPdf);
+    cuerpoPdf += 'xref\n0 4\n0000000000 65535 f \n';
+    for (const offset of desplazamientos.slice(1)) {
+      cuerpoPdf += String(offset).padStart(10, '0') + ' 00000 n \n';
+    }
+    cuerpoPdf += 'trailer\n<< /Size 4 /Root 1 0 R >>\nstartxref\n' +
+      inicioXref + '\n%%EOF\n';
+    const pdf = new Blob([cuerpoPdf], { type: 'application/pdf' });
+    const formulario = new FormData();
+    formulario.append('tipo', 'consentimiento');
+    formulario.append('version', 'v1.0');
+    formulario.append('archivo', pdf, 'consentimiento-ci.pdf');
+    const res = await fetch('http://127.0.0.1:' + server.address().port +
+      '/estudios/' + ids.estudio + '/documentos-consentimiento', {
+      method: 'POST',
+      headers: { Authorization: 'Bearer ' + tokens.Investigador },
+      body: formulario
+    });
+    const datos = await res.json();
+    assert.equal(res.status, 201, JSON.stringify(datos));
+    assert.equal(datos.version, 'v1.0');
+    assert.equal(Object.hasOwn(datos, 'documento_ruta'), false);
+    const listado = await pedir('Investigador',
+      '/estudios/' + ids.estudio + '/documentos-consentimiento');
+    assert.equal(listado.estado, 200, JSON.stringify(listado.datos));
+    const elementos = Array.isArray(listado.datos)
+      ? listado.datos : (listado.datos.datos || []);
+    assert.ok(elementos.some(d => d.tipo === 'consentimiento' &&
+      d.version === 'v1.0' && d.vigente === true));
+  });
+
+  await t.test('Auditoria real: desenmascaramiento trazado e inmutable', async () => {
+    // El POST autorizado registra auditoria antes de devolver datos personales.
+    const { rows } = await pool.query(
+      'SELECT id_auditoria, id_estudio, id_autorizacion, justificacion, resultado ' +
+      'FROM security_schema.auditoria ' +
+      "WHERE id_usuario=$1 AND entidad='identidad' AND accion='desenmascarar' " +
+      "AND resultado='exito' ORDER BY fecha_hora DESC LIMIT 1",
+      [ids.asistente]
+    );
+    assert.equal(rows.length, 1);
+    const evento = rows[0];
+    assert.equal(evento.id_estudio, ids.estudio);
+    assert.equal(evento.id_autorizacion, ids.autorizacion);
+    assert.equal(evento.justificacion, motivo.justificacion);
+    await assert.rejects(
+      pool.query('UPDATE security_schema.auditoria SET resultado=$2 WHERE id_auditoria=$1',
+        [evento.id_auditoria, 'error'])
+    );
+    await assert.rejects(
+      pool.query('DELETE FROM security_schema.auditoria WHERE id_auditoria=$1',
+        [evento.id_auditoria])
+    );
+    const verificacion = await pool.query(
+      'SELECT resultado FROM security_schema.auditoria WHERE id_auditoria=$1',
+      [evento.id_auditoria]
+    );
+    assert.equal(verificacion.rows[0].resultado, 'exito');
+  });
+
 });
