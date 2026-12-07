@@ -3207,7 +3207,13 @@
     secuencia: 0, espera: null
   };
 
+  // U07: estado efímero del resumen de consentimientos por estudio.
+  let act91LunesResumen = null;
+  let act91LunesResumenEstudio = null;
+
   function act80PartReiniciarEstudio() {
+    act91LunesResumen = null;
+    act91LunesResumenEstudio = null;
     clearTimeout(act80Part.espera);
     ++act80Part.secuencia;
     Object.assign(act80Part, {
@@ -3268,6 +3274,26 @@
         PARTS.push([p.codigo_seudonimo, p.estado === 'activo' ? 'Activo' : 'Retirado',
           p.estado === 'activo' ? 'ok' : 'err', FECHA(p.fecha_inicio),
           p.es_menor_al_enrolar ? 'Sí' : 'No']);
+      }
+      // U07: agregación sobre todas las participaciones del estudio, no solo
+      // sobre la página de resultados. No consulta nombres ni identidades.
+      if (['Investigador', 'Asistente'].includes(S.role)) {
+        try {
+          const resumen = await api('GET', '/estudios/' + encodeURIComponent(uuid) +
+            '/participaciones/resumen-consentimientos');
+          if (n === act80Part.secuencia && estudioSolicitado === S.ceId &&
+              tokenSolicitado === R2.token) {
+            act91LunesResumen = resumen;
+            act91LunesResumenEstudio = estudioSolicitado;
+          }
+        } catch (_) {
+          // Un error de resumen no debe bloquear la consulta de participantes.
+          act91LunesResumen = null;
+          act91LunesResumenEstudio = estudioSolicitado;
+        }
+      } else {
+        act91LunesResumen = null;
+        act91LunesResumenEstudio = null;
       }
     } catch (err) {
       if (n !== act80Part.secuencia || estudioSolicitado !== S.ceId ||
@@ -3822,12 +3848,25 @@
     const html = act91LunesParticipantesOriginal();
     const estudio = STUDIES.find(s => s.id === S.ceId);
     if (!R2.token || !['Investigador', 'Asistente'].includes(S.role) ||
-        !estudio || estudio.e !== 'Activo' || estudio.cecOk !== true ||
-        S.tab === 's') return html;
-    return html.replace(/(<h2 class="t">[^<]*<\/h2>)/,
-      '$1<div class="acts" style="justify-content:flex-start">' +
+        !estudio || S.tab === 's') return html;
+    const resumen = act91LunesResumenEstudio === S.ceId ? act91LunesResumen : null;
+    const resumenHtml = resumen ?
+      `<div class="msg info" role="status"><b>Resumen de consentimientos del estudio</b>
+        <p>Total: <b>${h(resumen.total)}</b> · Otorgados: <b>${h(resumen.otorgado)}</b> ·
+        Pendientes de reconsentimiento: <b>${h(resumen.pendiente_reconsentir)}</b> ·
+        Negados: <b>${h(resumen.negado)}</b> · Revocados: <b>${h(resumen.revocado)}</b> ·
+        Sin registro: <b>${h(resumen.sin_registro)}</b>.</p>
+        <p class="hint">Incluye todas las participaciones de este estudio, no solo esta página.
+          Resume el consentimiento, no el asentimiento de menores.</p>
+      </div>` :
+      '<div class="hint">No se pudo consultar el resumen de consentimientos de este estudio.</div>';
+    const puedeRegistrar = estudio.e === 'Activo' && estudio.cecOk === true;
+    const boton = puedeRegistrar ?
+      '<div class="acts" style="justify-content:flex-start">' +
       '<button type="button" class="btn p" data-act="act91LunesAgregarParticipante">' +
-      '+ Agregar participante a este estudio</button></div>');
+      '+ Agregar participante a este estudio</button></div>' : '';
+    return html.replace(/(<h2 class="t">[^<]*<\/h2>)/,
+      '$1' + resumenHtml + boton);
   };
 
   document.addEventListener('click', e => {
