@@ -1,173 +1,93 @@
 # plaGesEtic
 
-plaGesEtic es una aplicación web desarrollada para el Observatorio UX / UX Lab de la UTEM.
+Plataforma de Gestión Ética de Participantes y Datos de Investigación del Observatorio UX / UXLab UTEM. El MVP reúne estudios, participantes, consentimientos y operaciones de acceso a datos con permisos y trazabilidad.
 
-El proyecto busca apoyar la gestión segura de información asociada a estudios de experiencia de usuario, incluyendo participantes, consentimientos informados y datos experimentales.
+## Estado y alcance
 
-La solución considera principios de privacidad desde el diseño y mecanismos de seudonimización para proteger la información de los participantes.
+Documentación de la actividad 92. La base de revisión es `develop`, commit `6af4733f56f325eaedd45c0186dbfcbe5a7dcf44`. La revisión del código no equivale a una instalación validada ni al cierre de todas las actividades. Los ensayos y la demostración utilizan exclusivamente datos sintéticos.
 
----
+## Tecnologías implementadas
 
-## Descripción del proyecto
+| Componente | Tecnología |
+|---|---|
+| Interfaz | HTML, CSS y JavaScript; prototipo servido por Node.js |
+| API | Node.js 20 y Express |
+| Base de datos | PostgreSQL 16 |
+| Entorno local | Docker Compose para API y base de datos |
 
-plaGesEtic corresponde a un Producto Mínimo Viable (MVP) orientado a centralizar y gestionar información utilizada en estudios realizados por el Observatorio UX / UX Lab de la UTEM.
+El servidor de demostración del frontend es para desarrollo y rechaza el modo de producción. Esta documentación no constituye una guía de despliegue productivo.
 
-La plataforma considera una arquitectura cliente-servidor, separando el frontend, el backend y la base de datos.
+## Roles
 
-Durante la etapa de desarrollo del MVP se utilizarán únicamente datos sintéticos o ficticios.
+El acceso efectivo depende del permiso de rol, la membresía en el estudio y, cuando corresponde, una autorización especial. Tener un rol no da acceso automático a todos los estudios.
 
----
+| Rol | Función general |
+|---|---|
+| Director | Supervisión y operaciones de administración y autorización según permisos. |
+| Investigador | Gestión y seguimiento de los estudios a los que tiene acceso. |
+| Asistente | Apoyo en los estudios según su membresía y permisos. |
+| Estudiante | Participación en tareas del estudio y solicitudes de datos autorizadas. |
+| Invitado | Consulta limitada al acceso concedido. |
+| Soporte | Apoyo técnico y gestión de acceso según permisos, sin acceso general a identidades. |
 
-## Arquitectura
+Consultar las rutas y controles del servidor para determinar qué operación puede realizar cada cuenta.
 
-El sistema utiliza una arquitectura Cliente-Servidor mediante una API REST.
+## Organización
 
-La solución se divide principalmente en:
+| Carpeta | Contenido |
+|---|---|
+| `backend/` | API, configuración Docker, scripts SQL, utilidades y pruebas. |
+| `frontend/` | Pantallas, integración con la API y servidor local. |
+| `docs/` | Arquitectura, decisiones, guías, documentación API y evidencias. |
 
-- Frontend
-- Backend
-- Base de datos
+## Primera instalación
 
-Esta separación permite mantener independientes las responsabilidades de cada componente del sistema.
+Seguir la [guía de instalación para Windows](docs/instalacion.md). Explica cómo configurar el entorno, generar claves, iniciar Docker, cargar datos sintéticos y entrar con segundo factor.
 
----
+Para un entorno **ya configurado**, desde la raíz:
 
-## Tecnologías
-
-### Frontend
-
-React
-
-### Backend
-
-Ruby on Rails
-
-### Base de datos
-
-PostgreSQL
-
-### Entorno de desarrollo
-
-Docker
-
-### Control de versiones
-
-Git y GitHub
-
----
-
-## Estructura del proyecto
-
-La estructura definitiva del repositorio será definida durante la configuración inicial del entorno de desarrollo.
-
-De forma preliminar se considera una separación similar a la siguiente:
-
-```text
-plagestic/
-├── frontend/
-├── backend/
-├── docs/
-├── docker/
-├── docker-compose.yml
-└── README.md
+```powershell
+Set-Location backend
+docker compose up -d --build
 ```
 
-Esta estructura podrá modificarse de acuerdo con las decisiones tomadas por el equipo de Desarrollo.
+En otra terminal, desde la raíz:
 
----
-
-## Requisitos previos
-
-Para trabajar con el proyecto será necesario contar con:
-
-- Git
-- Docker
-- Docker Compose
-
-Las versiones específicas de las herramientas serán definidas una vez configurado el entorno base del proyecto.
-
----
-
-## Instalación
-
-### 1. Clonar el repositorio
-
-```bash
-git clone <URL_DEL_REPOSITORIO>
+```powershell
+Set-Location frontend
+node demo-flujo.js
 ```
 
-### 2. Ingresar al proyecto
-
-```bash
-cd plagestic
-```
-
-### 3. Levantar el entorno
-
-```bash
-docker compose up
-```
-
-Las instrucciones podrán actualizarse cuando se encuentre disponible la configuración definitiva de Docker.
-
----
-
-## Flujo de trabajo
-
-El código fuente será gestionado mediante GitHub.
-
-El trabajo se realizará utilizando ramas independientes para las distintas tareas o funcionalidades.
-
-Los cambios deberán ser revisados antes de ser incorporados a la rama principal utilizando Pull Requests.
-
-Las convenciones específicas para nombres de ramas y mensajes de commits serán documentadas por separado.
-
----
-
-## Seguridad y privacidad
-
-Debido a la naturaleza de la información que puede gestionar plaGesEtic, el proyecto considera la privacidad y seguridad como aspectos relevantes desde su diseño.
-
-Durante el desarrollo del MVP:
-
-- Se utilizarán datos sintéticos o ficticios.
-- No se almacenarán datos personales reales dentro del repositorio.
-- No deberán publicarse credenciales, claves o secretos.
-- Los cambios relacionados con seguridad deberán ser revisados mediante Pull Requests.
-
----
+Abrir `http://localhost:8080`. La API escucha en `http://localhost:3000`; comprobar su conexión a PostgreSQL en `/salud`. No abrir el HTML directamente.
 
 ## Documentación
 
-La documentación técnica y funcional del proyecto podrá mantenerse dentro del directorio:
+- [Backend: configuración y mantenimiento](backend/README.md).
+- [Frontend: pantallas e integración](frontend/README.md).
+- [Índice de documentación](docs/README.md).
+- [Índice de decisiones ADR](docs/decisiones/README.md).
+- [Arquitectura](docs/arquitectura/README.md).
+- [Manual disponible: aprobación CEC y pedidos de datos](docs/manual-usuario/act93-cec-pedidos.md). Es una parte del manual de la actividad 93, no el manual completo.
 
-```text
-/docs
+El Catálogo v4.0 y los ADR actualizados se preparan en `docs/act92-documentacion`. Revisar su integración y vigencia antes de utilizarlos como documentación final.
+
+## Pruebas
+
+Desde la raíz, para el frontend:
+
+```powershell
+node --test frontend/test/*.test.js
 ```
 
-Esta documentación podrá incluir:
+Para el backend, consultar su README. Los resultados deben registrar el commit probado, el entorno y las evidencias; no se deduce la aprobación por la sola existencia de pruebas.
 
-- Arquitectura del sistema.
-- Modelo de datos.
-- Requisitos.
-- Decisiones técnicas.
-- Evidencias de desarrollo.
-- Documentación de funcionalidades.
+## Privacidad y configuración
 
----
+No subir `.env`, claves generadas, tokens, secretos MFA ni códigos de recuperación. Las cuentas `@uxlab.test` y sus credenciales son exclusivamente de desarrollo. No introducir datos personales reales en la demostración.
 
-## Estado del proyecto
+## Pendiente para cerrar la actividad 92
 
-Proyecto actualmente en etapa de desarrollo del MVP.
-
-La configuración del repositorio y del entorno base se encuentra en proceso.
-
----
-
-## Equipo
-
-Proyecto desarrollado en el contexto de la asignatura Gestión de Proyectos Informáticos.
-
-**Proyecto:** plaGesEtic  
-**Institución:** Universidad Tecnológica Metropolitana  
-**Unidad asociada:** Observatorio UX / UX Lab UTEM
+- Felipe debe instalar el sistema siguiendo únicamente la guía en un computador limpio y registrar errores y duración.
+- Catalina debe incorporar las observaciones de esa prueba.
+- El líder debe revisar documentación y Catálogo contra el código actualizado, y abrir el PR hacia `develop`.
+- Incorporar las rutas de las tandas restantes de la actividad 91 según el plan del equipo.
