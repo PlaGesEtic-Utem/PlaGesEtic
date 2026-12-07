@@ -41,6 +41,8 @@ const hashRecuperacion = (codigo) =>
   crypto.createHash('sha256').update(codigo.toUpperCase().replace(/[^A-Z0-9]/g, '')).digest('hex');
 
 const credencialesInvalidas = () => new ErrorApi(401, 'CREDENCIALES_INVALIDAS', 'Correo o contraseña incorrectos.');
+const passwordTemporalVencida = () => new ErrorApi(401, 'PASSWORD_TEMPORAL_VENCIDA',
+  'Tu contraseña temporal venció: dura 48 horas. Pide al Director o a Soporte que te generen una nueva.');
 const codigoInvalido = () => new ErrorApi(401, 'CODIGO_INVALIDO', 'El código no es válido o ya venció. Intenta con el código actual.');
 const demasiadosIntentos = () => new ErrorApi(429, 'DEMASIADOS_INTENTOS',
   `Demasiados intentos fallidos. Espera ${VENTANA_FALLOS_MIN} minutos e inténtalo de nuevo.`);
@@ -59,6 +61,16 @@ let hashRelleno = null;
 async function obtenerHashRelleno() {
   if (!hashRelleno) hashRelleno = await argon2.hash(crypto.randomBytes(16).toString('hex'), { type: argon2.argon2id });
   return hashRelleno;
+}
+
+/**
+ * H-02: la temporal vence a las 48 horas. Las cuentas creadas antes de este cambio no tienen
+ * fecha (NULL) y se tratan como antes, para no dejar a nadie afuera al actualizar.
+ */
+function temporalVencida(u, ahora = new Date()) {
+  return u.debe_cambiar_password === true
+    && !!u.password_temporal_vence
+    && new Date(u.password_temporal_vence) <= ahora;
 }
 
 function cuentaUsable(u) {
@@ -90,6 +102,12 @@ async function login(cuerpo, aud) {
   }
 
   aud.id_usuario = u.id_usuario;
+
+    // Solo se avisa después de comprobar la contraseña: así el mensaje no revela qué cuentas existen.
+  if (temporalVencida(u)) {
+    aud.accion = 'login_fallido'; aud.correo_intentado = correo;
+    throw passwordTemporalVencida();
+  }
     if (!u.mfa_activo) {
     // Primer ingreso (o MFA reiniciado por Soporte): pase temporal que solo sirve para configurar el celular.
     aud.accion = 'leer';
@@ -243,4 +261,5 @@ async function cambiarPassword(cuerpo, usuario, aud) {
 module.exports = {
   login, loginMfa, logout, cambiarPassword, enrolar, confirmar,
   MAX_FALLOS, VENTANA_FALLOS_MIN, MIN_INACTIVIDAD, HORAS_MAXIMO, LARGO_MIN_PASSWORD,
+  temporalVencida
 };

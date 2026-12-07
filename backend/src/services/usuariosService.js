@@ -10,6 +10,7 @@
 const crypto = require('crypto');
 const argon2 = require('argon2');
 const repo = require('../repositories/usuariosRepository');
+const correoService = require('./correoService');
 const { ErrorApi, errores } = require('../utils/errores');
 const { cargarConfig } = require('../config');
 const ROLES = ['Director', 'Soporte', 'Investigador', 'Asistente', 'Estudiante', 'Invitado'];
@@ -109,7 +110,21 @@ async function crear(cuerpo, actor) {
     if (err && err.code === '23505') throw new ErrorApi(409, 'CORREO_DUPLICADO', 'Ya existe una cuenta con ese correo.');
     throw err;
   }
-  return { ...(await repo.obtener(idUsuario)), password_temporal: temporal };
+    const creada = await repo.obtener(idUsuario);
+  return { ...creada, password_temporal: temporal, ...(await enviarAcceso(creada, temporal)) };
+}
+/**
+ * H-02: intenta mandar el acceso por correo. Si el correo está apagado o falla, la respuesta
+ * lo dice y la contraseña se sigue entregando en persona (ADR-003). Nunca bloquea la operación.
+ */
+async function enviarAcceso(cuenta, temporal) {
+  const r = await correoService.enviarAccesoInicial({
+    correo: cuenta.correo,
+    nombre: cuenta.nombre,
+    passwordTemporal: temporal,
+    vence: cuenta.password_temporal_vence,
+  });
+  return { acceso_enviado_por_correo: r.enviado, ...(r.enviado ? {} : { motivo_correo: r.motivo }) };
 }
 
 async function actualizar(idUsuario, cuerpo, actor) {
@@ -159,7 +174,9 @@ async function actualizar(idUsuario, cuerpo, actor) {
   }
   await repo.actualizar(idUsuario, cambios);
   const respuesta = await repo.obtener(idUsuario);
-  return temporal ? { ...respuesta, password_temporal: temporal } : respuesta;
+ return temporal
+    ? { ...respuesta, password_temporal: temporal, ...(await enviarAcceso(respuesta, temporal)) }
+    : respuesta;
 }
 
 module.exports = {

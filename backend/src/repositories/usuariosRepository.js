@@ -6,8 +6,10 @@
 const db = require('../config/db');
 
 const COLUMNAS = `u.id_usuario, u.nombre, u.correo, r.nombre_rol, u.activo, u.mfa_activo,
-  u.debe_cambiar_password, u.fecha_expiracion, u.fecha_creacion`;
+  u.debe_cambiar_password, u.password_temporal_vence, u.fecha_expiracion, u.fecha_creacion`;
 
+// H-02 / ADR-003: la contraseña temporal deja de servir a las 48 horas si no se usó.
+const HORAS_PASSWORD_TEMPORAL = 48; 
 async function listar({ rol = null, activo = null } = {}) {
   const { rows } = await db.query(
     `SELECT ${COLUMNAS}
@@ -49,11 +51,12 @@ async function idRol(nombreRol) {
 
 async function crear({ nombre, correo, hashPassword, idRol: rol, fechaExpiracion }) {
   const { rows } = await db.query(
-    `INSERT INTO security_schema.usuario
-       (nombre, correo, hash_password, debe_cambiar_password, mfa_activo, id_rol, activo, fecha_expiracion, fecha_creacion)
-     VALUES ($1, $2, $3, true, false, $4, true, $5, now())
+       `INSERT INTO security_schema.usuario
+       (nombre, correo, hash_password, debe_cambiar_password, password_temporal_vence,
+        mfa_activo, id_rol, activo, fecha_expiracion, fecha_creacion)
+     VALUES ($1, $2, $3, true, now() + make_interval(hours => $6), false, $4, true, $5, now())
      RETURNING id_usuario`,
-    [nombre, correo, hashPassword, rol, fechaExpiracion]);
+    [nombre, correo, hashPassword, rol, fechaExpiracion, HORAS_PASSWORD_TEMPORAL]);
   return rows[0].id_usuario;
 }
 
@@ -73,6 +76,8 @@ async function actualizar(idUsuario, cambios) {
     if (cambios.hashPassword !== undefined) {
       poner('hash_password', cambios.hashPassword);
       sets.push('debe_cambiar_password = true');
+      // Una temporal nueva parte con sus propias 48 horas.
+      sets.push(`password_temporal_vence = now() + make_interval(hours => ${HORAS_PASSWORD_TEMPORAL})`);
     }
     if (cambios.reiniciarMfa) sets.push('mfa_activo = false', 'mfa_secret = NULL');
 
@@ -90,4 +95,4 @@ async function actualizar(idUsuario, cambios) {
   });
 }
 
-module.exports = { listar, obtener, membresiasVigentes, idRol, crear, actualizar };
+module.exports = { listar, obtener, membresiasVigentes, idRol, crear, actualizar, HORAS_PASSWORD_TEMPORAL };
