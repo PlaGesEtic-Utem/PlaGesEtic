@@ -9,7 +9,7 @@ const { obtenerPool } = require('../db/pool');
 const query = (texto, params) => obtenerPool().query(texto, params);
 
 const COLUMNAS = `u.id_usuario, u.nombre, u.correo, u.hash_password, u.debe_cambiar_password,
-  u.mfa_secret, u.mfa_activo, u.activo, u.fecha_expiracion, r.nombre_rol`;
+  u.password_temporal_vence, u.mfa_secret, u.mfa_activo, u.activo, u.fecha_expiracion, r.nombre_rol`;
 
 async function usuarioPorCorreo(correo) {
   const { rows } = await query(
@@ -67,10 +67,12 @@ async function consumirCodigoRecuperacion(idUsuario, codigoHash) {
 
 async function cambiarPassword(idUsuario, hash) {
   await query(
-    'UPDATE security_schema.usuario SET hash_password = $2, debe_cambiar_password = false WHERE id_usuario = $1',
+    // Al elegir su propia contraseña, la temporal ya no existe: se borra también su vencimiento.
+    `UPDATE security_schema.usuario
+        SET hash_password = $2, debe_cambiar_password = false, password_temporal_vence = NULL
+      WHERE id_usuario = $1`,
     [idUsuario, hash]);
 }
-
 /** Guardar el secreto del QR todavia inactivo: se activa recien cuando la persona confirma el primer codigo */
 async function guardarSecretoPendiente(idUsuario, secretoCifrado)
 {
