@@ -5,6 +5,7 @@
  */
 const { Router } = require('express');
 const { requierePermiso } = require('../middlewares/controlAcceso');
+const { alcanceDelPermiso } = require('../repositories/accesoRepository');
 const { marcarAuditoria } = require('../middlewares/auditoria');
 const c = require('../controllers/estudiosController');
 
@@ -21,13 +22,21 @@ module.exports = () => {
   // H-20: exponer solo la capacidad de carga del usuario autenticado, nunca la de terceros.
   r.get('/:idEstudio/permisos-actuales', marcarAuditoria('estudio', 'leer'),
     requierePermiso({ recurso: 'estudio', accion: 'leer', permisoEstudio: 'puede_consultar' }),
-    (req, res) => {
-      res.set('Cache-Control', 'no-store');
-      // Solo estos roles tienen documento_consentimiento/crear en los permisos base.
-      const rolAdmitido = ['Director', 'Investigador'].includes(req.usuario.nombre_rol);
-      const accesoGlobal = req.acceso?.alcance === 'global';
-      res.json({ puede_cargar: rolAdmitido &&
-        (accesoGlobal || req.acceso?.permisos?.puede_cargar === true) });
+    async (req, res, next) => {
+      try {
+        // Misma matriz RBAC que el POST de documentos, no solo el rol o la membresía.
+        const alcance = await alcanceDelPermiso(
+          req.usuario.nombre_rol, 'documento_consentimiento', 'crear'
+        );
+        const puedeCargar = alcance === 'global' ||
+          (alcance === 'estudio' &&
+           req.acceso?.via === 'membresia' &&
+           req.acceso?.permisos?.puede_cargar === true);
+        res.set('Cache-Control', 'no-store');
+        return res.json({ puede_cargar: puedeCargar });
+      } catch (err) {
+        return next(err);
+      }
     });
 
   // Ver detalle: membresía con puede_consultar (o alcance global).
