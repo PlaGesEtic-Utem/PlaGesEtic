@@ -125,7 +125,7 @@ module.exports = (pool) => {
   router.get(
     '/participaciones/:idParticipacion/permiso-desenmascarar',
     noAlmacenar,
-    marcarAuditoria('identidad', 'leer'),
+    marcarAuditoria('participacion', 'leer'),
     resolverEstudioDeParticipacion,
     requierePermiso({ recurso: 'participacion', accion: 'leer', permisoEstudio: 'puede_consultar' }),
     permisoDesenmascararParticipacion
