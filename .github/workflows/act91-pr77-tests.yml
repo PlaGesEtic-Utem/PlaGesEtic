@@ -1,0 +1,40 @@
+name: Act91 - pruebas de integracion PR77
+
+on:
+  push:
+    branches:
+      - feature/act91-arias-domingo-h20-20261206
+  pull_request:
+    branches:
+      - develop
+
+permissions:
+  contents: read
+
+jobs:
+  node-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Obtener codigo
+        uses: actions/checkout@v4
+      - name: Configurar Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+      - name: Instalar dependencias de backend
+        run: npm ci --prefix backend
+      - name: Comprobar sintaxis
+        run: |
+          node --check frontend/flujo-real.js
+          node --check backend/src/services/membresiasService.js
+          node --check backend/src/repositories/membresiasRepository.js
+          node --check backend/src/routes/estudios.js
+          node --check backend/src/routes/protegidas.js
+          node --check backend/src/middlewares/accesoIdentidad.js
+      - name: Pruebas frontend
+        run: node --test frontend/test/*.test.js
+      - name: Pruebas backend
+        run: npm test --prefix backend
