@@ -1232,15 +1232,23 @@
   let act73Documentos = [];
   let act73EstudioConsultado = null;
   let act73ErrorConsulta = '';
+  let act73PuedeCargar = false;
+  let act73PermisoConsultado = false;
 
   async function consultarDocumentosAct73(codigo) {
     act73Documentos = [];
     act73EstudioConsultado = codigo;
     act73ErrorConsulta = '';
+    act73PuedeCargar = false;
+    act73PermisoConsultado = false;
     const id = uuidDe(codigo);
     if (!id) return;
     try {
       act73Documentos = lista(await api('GET', '/estudios/' + encodeURIComponent(id) + '/documentos-consentimiento'));
+      // H-20: la capacidad depende de la membresía vigente, no solo del rol visible.
+      const permisos = await api('GET', '/estudios/' + encodeURIComponent(id) + '/permisos-actuales');
+      act73PuedeCargar = permisos.puede_cargar === true;
+      act73PermisoConsultado = true;
     } catch (e) {
       act73ErrorConsulta = e.mensaje || 'No se pudieron consultar los documentos del estudio.';
     }
@@ -1251,7 +1259,7 @@
     const docs = act73EstudioConsultado === S.fstudy ? act73Documentos : [];
     const error = act73EstudioConsultado === S.fstudy ? act73ErrorConsulta : '';
     const opciones = STUDIES.map(s => `<option value="${h(s.id)}" ${s.id === S.fstudy ? 'selected' : ''}>${h(s.id)} · ${h(s.n)}</option>`).join('');
-    const permiteCarga = estudio && estudio.e !== 'Cerrado' && ['Director', 'Investigador', 'Asistente'].includes(S.role);
+    const permiteCarga = estudio && estudio.e !== 'Cerrado' && act73PermisoConsultado && act73PuedeCargar;
     return shell('d2', `<div class="card wide">
       <h2 class="t">Documentos de consentimiento</h2>
       <p class="sub">Versiones PDF registradas en la API. Los audios, videos y archivos de sesiones no se administran desde este módulo.</p>
@@ -1266,6 +1274,10 @@
           <td><code style="overflow-wrap:anywhere">${h(d.documento_hash || '—')}</code></td></tr>`).join('')}
         </table></div>`}
       ${estudio?.e === 'Cerrado' ? '<div class="msg warn">Estudio cerrado: no se pueden subir nuevas versiones.</div>' : ''}
+      ${estudio && estudio.e !== 'Cerrado' && !error && act73PermisoConsultado && !act73PuedeCargar
+        ? '<div class="msg warn" role="alert">No tienes permiso de carga en este estudio. Solicita acceso al Investigador responsable antes de subir documentos.</div>' : ''}
+      ${estudio && estudio.e !== 'Cerrado' && !error && !act73PermisoConsultado
+        ? '<div class="msg warn" role="alert">No se pudo verificar el permiso de carga; por seguridad se deshabilitó la subida.</div>' : ''}
       <div class="acts"><span></span>
         ${permiteCarga ? '<button type="button" class="btn p" data-go="d1">+ Nueva versión PDF</button>' : ''}
       </div>
@@ -1275,6 +1287,8 @@
   R.d1 = () => {
     const estudio = STUDIES.find(s => s.id === S.fstudy);
     if (!estudio) return shell('d2', `<div class="card"><h2 class="t">Selecciona primero un estudio</h2>${btn('Volver', 'd2', 's')}</div>`);
+    if (!act73PermisoConsultado || !act73PuedeCargar || estudio.e === 'Cerrado')
+      return shell('d2', `<div class="card"><div class="msg warn" role="alert">No tienes permiso para subir documentos en el estudio seleccionado.</div>${btn('Volver', 'd2', 's')}</div>`);
     return shell('d2', `<div class="card">
       <h2 class="t">Subir nueva versión de consentimiento</h2>
       <p class="sub">Estudio: <b>${h(estudio.id)}</b> · ${h(estudio.n)}</p>
@@ -1315,8 +1329,9 @@
     const salida = document.getElementById('act73Error');
     salida.textContent = '';
     if (!R2.token || !uuid) { salida.textContent = 'Selecciona un estudio e inicia sesión.'; return; }
-    if (!['Director', 'Investigador', 'Asistente'].includes(S.role)) {
-      salida.textContent = 'Tu rol no puede subir documentos desde esta pantalla.'; return;
+    if (!act73PermisoConsultado || !act73PuedeCargar ||
+        !['Director', 'Investigador', 'Asistente'].includes(S.role)) {
+      salida.textContent = 'No tienes permiso de carga en este estudio.'; return;
     }
     if (!['consentimiento', 'asentimiento'].includes(tipo)) { salida.textContent = 'Selecciona un tipo válido.'; return; }
     if (!ACT73_VERSION_RE.test(version)) { salida.textContent = 'Versión inválida: hasta 20 caracteres, letras, números, punto o guion.'; return; }
@@ -1353,6 +1368,7 @@
   go = function (id) {
     if (id === 'a1') {
       act73Documentos = []; act73EstudioConsultado = null; act73ErrorConsulta = '';
+      act73PuedeCargar = false; act73PermisoConsultado = false;
       return act73GoAnterior(id);
     }
     if (!['d1', 'd2'].includes(id) || !R2.token || R2.usuario?.debe_cambiar_password)
@@ -1364,8 +1380,8 @@
     const estudio = STUDIES.find(s => s.id === S.fstudy);
     if (!estudio) { toast('Selecciona primero un estudio.', 'err'); return go('d2'); }
     if (estudio.e === 'Cerrado') { toast('No se puede cargar en un estudio cerrado.', 'err'); return; }
-    if (!['Director', 'Investigador', 'Asistente'].includes(S.role)) {
-      toast('Tu rol no permite subir documentos.', 'err'); return;
+    if (!act73PermisoConsultado || !act73PuedeCargar) {
+      toast('No tienes permiso de carga en este estudio o no se pudo verificar.', 'err'); return;
     }
     return goProto('d1');
   };
@@ -2174,13 +2190,12 @@
 
       <form id="act73-asig-form">
         <div class="fld">
-          <label for="act73-asig-usuario">Identificador de la cuenta</label>
-          <input id="act73-asig-usuario" required maxlength="36"
-            autocomplete="off"
-            placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx">
+          <label for="act73-asig-usuario">Correo de la cuenta existente</label>
+          <input id="act73-asig-usuario" type="email" required maxlength="254"
+            autocomplete="off" placeholder="persona@ejemplo.cl">
           <div class="hint">
-            Por ahora, la API exige este identificador para agregar a alguien.
-            Solicítalo al administrador de cuentas. No se muestra en los listados públicos.
+            Ingresa el correo institucional de una cuenta ya creada. El sistema
+            identificará la cuenta sin pedir códigos técnicos y mostrará su nombre y rol.
           </div>
         </div>
 
@@ -2287,12 +2302,12 @@
         R2.usuario?.debe_cambiar_password) return;
 
     const usuario =
-      (document.getElementById('act73-asig-usuario')?.value || '').trim();
+      (document.getElementById('act73-asig-usuario')?.value || '').trim().toLowerCase();
     const fin =
       document.getElementById('act73-asig-fin')?.value || '';
 
-    if (!act73AsigUuidRe.test(usuario)) {
-      return toast('Introduce un UUID válido.', 'err');
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(usuario)) {
+      return toast('Introduce un correo de cuenta válido.', 'err');
     }
 
     const idEstudio = uuidDe(act73AsigEstudio);
@@ -2319,7 +2334,7 @@
           'POST',
           '/estudios/' + encodeURIComponent(idEstudio) + '/membresias',
           {
-            id_usuario: usuario,
+            correo_usuario: usuario,
             ...permisos,
             ...(fin ? { fecha_fin: fin } : {})
           }
