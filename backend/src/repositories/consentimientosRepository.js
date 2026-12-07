@@ -267,7 +267,45 @@ async function estudioDeConsentimiento(
     : null;
 }
 
+/**
+ * U07: resumen agregado del consentimiento (no incluye identidades,
+ * UUID de participantes, evidencia ni datos de contacto).
+ * Reproduce el cálculo de estadoEfectivo sobre el último evento.
+ */
+async function resumenPorEstudio(idEstudio) {
+  const { rows } = await db.query(
+    `SELECT
+       COUNT(*)::integer AS total,
+       COUNT(*) FILTER (WHERE ev.tipo_evento IS NULL)::integer AS sin_registro,
+       COUNT(*) FILTER (
+         WHERE ev.tipo_evento IN ('aceptar', 'reconsentir') AND d.vigente IS TRUE
+       )::integer AS otorgado,
+       COUNT(*) FILTER (
+         WHERE ev.tipo_evento IN ('aceptar', 'reconsentir') AND d.vigente IS FALSE
+       )::integer AS pendiente_reconsentir,
+       COUNT(*) FILTER (WHERE ev.tipo_evento = 'negar')::integer AS negado,
+       COUNT(*) FILTER (WHERE ev.tipo_evento = 'retirar')::integer AS revocado
+     FROM research_schema.participacion p
+     LEFT JOIN ethics_schema.consentimiento c
+       ON c.id_participacion = p.id_participacion
+      AND c.tipo = 'consentimiento'
+     LEFT JOIN LATERAL (
+       SELECT e.tipo_evento, e.id_documento
+       FROM ethics_schema.evento_consentimiento e
+       WHERE e.id_consentimiento = c.id_consentimiento
+       ORDER BY e.fecha DESC, e.id_evento DESC
+       LIMIT 1
+     ) ev ON TRUE
+     LEFT JOIN ethics_schema.documento_consentimiento d
+       ON d.id_documento = ev.id_documento
+     WHERE p.id_estudio = $1`,
+    [idEstudio]
+  );
+  return rows[0];
+}
+
 module.exports = {
+  resumenPorEstudio,
   participacionBloqueada,
   documentoPorVersion,
   consentimientoBloqueado,
