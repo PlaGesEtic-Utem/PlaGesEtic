@@ -1,7 +1,7 @@
 # Actividad 91 — Avance hasta el domingo 6/12 (Benjamín Arias)
 
-**Rama:** `feature/act91-arias-domingo-h20-20261206`  
-**Base:** `develop`, commit `f81bba6`  
+**Rama:** `feature/act91-arias-domingo-h20-20261206`
+**Base:** `develop`, commit `f81bba6`
 **Alcance:** correcciones del domingo y tratamiento de H-20. No se modifican las tareas del lunes 7.
 
 ## Cambios
