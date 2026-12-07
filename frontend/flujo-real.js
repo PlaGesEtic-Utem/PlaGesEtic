@@ -257,6 +257,44 @@
     }
   });
 
+  // H-06: las acciones solo leen los códigos mientras están visibles
+  // en el diálogo de enrolamiento. No se conservan en storage ni en estado JS.
+  qrEl.addEventListener('click', (e) => {
+    const boton = e.target.closest('[data-act="act91MfaCopiar"], [data-act="act91MfaDescargar"]');
+    if (!boton) return;
+    e.preventDefault();
+    e.stopPropagation();
+    if (act74MfaEtapa !== 'recuperacion') return;
+    const codigos = [...qrEl.querySelectorAll('[data-act91-codigo-recuperacion]')]
+      .map(el => el.textContent.trim()).filter(Boolean);
+    if (!codigos.length) {
+      toast('Los códigos ya no están disponibles. No se pueden recuperar desde esta pantalla.', 'err');
+      return;
+    }
+    const textoCodigos = codigos.join('\n') + '\n';
+    if (boton.dataset.act === 'act91MfaCopiar') {
+      if (!navigator.clipboard?.writeText) {
+        toast('El navegador no permite copiar. Puedes descargarlos en su lugar.', 'err');
+        return;
+      }
+      navigator.clipboard.writeText(textoCodigos)
+        .then(() => toast('Códigos copiados. Guárdalos en un lugar seguro.', 'ok'))
+        .catch(() => toast('No se pudieron copiar. Prueba la descarga segura.', 'err'));
+      return;
+    }
+    const archivo = new Blob([textoCodigos], { type: 'text/plain;charset=utf-8' });
+    const enlace = URL.createObjectURL(archivo);
+    const descarga = document.createElement('a');
+    descarga.href = enlace;
+    descarga.download = 'plagesetic-codigos-recuperacion.txt';
+    descarga.style.display = 'none';
+    document.body.appendChild(descarga);
+    descarga.click();
+    descarga.remove();
+    setTimeout(() => URL.revokeObjectURL(enlace), 1000);
+    toast('Archivo descargado sin cifrado. Protégelo y elimina las copias innecesarias.', 'ok');
+  });
+
   qrEl.addEventListener('submit', (e) => {
     if (e.target?.id !== 'act74-mfa-form') return;
     e.preventDefault();
@@ -290,10 +328,16 @@
             Cada código permite recuperar el acceso si pierdes tu aplicación.</p>
           <div style="background:#f1f3fc;padding:12px;border-radius:9px;
             display:grid;grid-template-columns:1fr 1fr;gap:8px;user-select:all">
-            ${respuesta.codigos_recuperacion.map(c => `<code style="color:#111">${h(c)}</code>`).join('')}
+            ${respuesta.codigos_recuperacion.map(c => `<code data-act91-codigo-recuperacion style="color:#111">${h(c)}</code>`).join('')}
           </div>
-          <p style="font-size:12px">No los guardes en el navegador ni los compartas.
-            Anótalos o consérvalos en un gestor seguro.</p>
+          <div class="row" style="flex-wrap:wrap;gap:8px">
+            <button type="button" data-act="act91MfaCopiar">Copiar códigos</button>
+            <button type="button" data-act="act91MfaDescargar">Descargar .txt</button>
+          </div>
+          <p style="font-size:12px">Los códigos son secretos y se muestran una sola vez.
+            Si los copias, protégelos en el portapapeles; si los descargas, el archivo
+            NO está cifrado. Guárdalo en un lugar seguro y bórralo de Descargas
+            cuando lo hayas guardado de forma protegida.</p>
           <div class="row"><button type="button" data-act="act74MfaContinuar">
             Ya guardé mis códigos; continuar
           </button></div>
@@ -569,7 +613,8 @@
       <div class="acts" style="flex-wrap:wrap">${btn('Volver a participantes', 'c3', 's')}
       ${['otorgado', 'pendiente_reconsentir'].includes((estados.find(x => x.tipo === 'consentimiento') || {}).estado)
         ? `<button class="btn s" data-act="act58RetiroForm">Registrar retiro</button>` : ''}
-      ${(estados.find(x => x.tipo === 'consentimiento') || {}).estado !== 'revocado'
+      ${estados.some(x => x.tipo === 'consentimiento' && x.estado &&
+          !['revocado', 'sin_registro'].includes(x.estado))
         ? `<button class="btn s" data-act="act58ReconsForm">Reconsentir (nueva versión)</button>` : ''}
       ${['Investigador','Director'].includes(S.role)
         ? `<button class="btn s" data-act="act58ContactForm">Datos de contacto</button>` : ''}
@@ -3769,5 +3814,83 @@
     e.preventDefault();
     boton.click();
   });
+
+  // U04: acceso directo desde el estudio activo; el registro sigue el
+  // mismo flujo B0-B5 y todas las validaciones de la API.
+  const act91LunesParticipantesOriginal = R.c3;
+  R.c3 = () => {
+    const html = act91LunesParticipantesOriginal();
+    const estudio = STUDIES.find(s => s.id === S.ceId);
+    if (!R2.token || !['Investigador', 'Asistente'].includes(S.role) ||
+        !estudio || estudio.e !== 'Activo' || estudio.cecOk !== true ||
+        S.tab === 's') return html;
+    return html.replace(/(<h2 class="t">[^<]*<\/h2>)/,
+      '$1<div class="acts" style="justify-content:flex-start">' +
+      '<button type="button" class="btn p" data-act="act91LunesAgregarParticipante">' +
+      '+ Agregar participante a este estudio</button></div>');
+  };
+
+  document.addEventListener('click', e => {
+    const boton = e.target.closest('[data-act="act91LunesAgregarParticipante"]');
+    if (!boton) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    const estudio = STUDIES.find(s => s.id === S.ceId);
+    if (!R2.token || !['Investigador', 'Asistente'].includes(S.role) ||
+        !estudio || estudio.e !== 'Activo' || estudio.cecOk !== true) {
+      toast('Solo puedes registrar participantes en un estudio activo y aprobado.', 'err');
+      return;
+    }
+    S.b0pick = estudio.id;
+    go('b0');
+  }, true);
+
+  // U13 y U19: ayudas accesibles para tablas que realmente desbordan
+  // y marcas visibles de campos obligatorios; no altera valores de formularios.
+  function act91LunesAyudas() {
+    for (const tabla of document.querySelectorAll('#app .tw')) {
+      const anterior = tabla.previousElementSibling;
+      const aviso = anterior?.classList.contains('act91-u13-ayuda') ? anterior : null;
+      const desborda = tabla.clientWidth > 0 && tabla.scrollWidth > tabla.clientWidth + 2;
+      if (desborda && !aviso) {
+        const ayuda = document.createElement('p');
+        ayuda.className = 'hint act91-u13-ayuda';
+        ayuda.setAttribute('role', 'note');
+        ayuda.textContent = 'Esta tabla tiene más columnas. Desplázala horizontalmente para verlas todas, incluidas las acciones.';
+        tabla.before(ayuda);
+      } else if (!desborda && aviso) {
+        aviso.remove();
+      }
+    }
+    for (const campo of document.querySelectorAll('#app input[required], #app select[required], #app textarea[required], #rl-qr input[required]')) {
+      if (!campo.id) continue;
+      const etiqueta = document.querySelector('label[for="' + campo.id + '"]');
+      if (!etiqueta || etiqueta.querySelector('.act91-u19-obligatorio') ||
+          etiqueta.textContent.includes('*')) continue;
+      const asterisco = document.createElement('span');
+      asterisco.className = 'act91-u19-obligatorio';
+      asterisco.textContent = ' *';
+      asterisco.setAttribute('aria-label', 'obligatorio');
+      etiqueta.append(asterisco);
+    }
+  }
+
+  let act91LunesAyudasPendientes = false;
+  function act91LunesProgramarAyudas() {
+    if (act91LunesAyudasPendientes) return;
+    act91LunesAyudasPendientes = true;
+    requestAnimationFrame(() => {
+      act91LunesAyudasPendientes = false;
+      act91LunesAyudas();
+    });
+  }
+  const act91LunesRaiz = document.getElementById('app');
+  if (act91LunesRaiz) {
+    const observador = new MutationObserver(act91LunesProgramarAyudas);
+    observador.observe(act91LunesRaiz, { childList: true, subtree: true });
+    observador.observe(qrEl, { childList: true, subtree: true });
+  }
+  window.addEventListener('resize', act91LunesProgramarAyudas);
+  act91LunesProgramarAyudas();
   
 })();
