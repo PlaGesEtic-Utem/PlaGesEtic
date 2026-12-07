@@ -53,9 +53,18 @@ test('H-01: otorgar membresía resuelve correo exacto sin listar cuentas', async
 test('H-20: el permiso de carga se obtiene del acceso vigente y no del rol solo', () => {
   const fuente = leer('routes/estudios.js');
   assert.ok(fuente.includes("'/:idEstudio/permisos-actuales'"));
+  assert.ok(fuente.includes("alcanceDelPermiso("));
+  assert.ok(fuente.includes("'documento_consentimiento', 'crear'"));
   assert.ok(fuente.includes("req.acceso?.permisos?.puede_cargar === true"));
+  assert.ok(fuente.includes("alcance === 'global'"));
   assert.ok(fuente.includes("res.json({ puede_cargar:"));
   assert.ok(fuente.includes("Cache-Control"));
+  // La matriz inicial da crear documentos solo a Investigador (no a Director/Asistente).
+  const permisos = fs.readFileSync(
+    path.join(__dirname, '../db/init/05_permisos_base.sql'), 'utf8'
+  );
+  assert.match(permisos, /\('Investigador','documento_consentimiento','crear','estudio'\)/);
+  assert.doesNotMatch(permisos, /\('(?:Director|Asistente)','documento_consentimiento','crear'/);
 });
 test('H-18: la capacidad no devuelve datos de identidad y respeta autorizaciones', async () => {
   const mod = { exports: {} };
