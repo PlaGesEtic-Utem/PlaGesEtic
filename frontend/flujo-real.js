@@ -534,6 +534,10 @@
     const f = datos.datos;
     const estados = Array.isArray(f.estado_vigente) ? f.estado_vigente : [];
     const historial = Array.isArray(f.historial) ? f.historial : [];
+    const evidenciaFirmada = historial.some(e =>
+      e.tipo === 'consentimiento' &&
+      ['aceptar', 'reconsentir'].includes(e.tipo_evento) &&
+      Boolean(e.evidencia_hash));
     const nombreEstado = { otorgado: 'Otorgado', negado: 'Negado', revocado: 'Revocado',
       pendiente_reconsentir: 'Pendiente de reconsentimiento', sin_registro: 'Sin registro' };
     return shell('c1', `<div class="card wide"><h2 class="t">Ficha de consentimiento · ${h(c)}</h2>
@@ -548,6 +552,9 @@
       <td>${h(e.tipo_evento)}</td><td>${h(e.tipo)}</td><td>${h(e.version)}</td>
       <td><code>${h(e.evidencia_hash || '—')}</code></td></tr>`).join('')}
       </table></div>${!historial.length ? '<div class="msg info">Todavía no hay decisiones registradas.</div>' : ''}
+      ${evidenciaFirmada
+        ? '<div class="msg ok" role="status">Evidencia firmada registrada ✓</div>'
+        : '<div class="msg info">No hay evidencia firmada registrada en el historial de aceptación o reconsentimiento.</div>'}
       <div class="acts" style="flex-wrap:wrap">${btn('Volver a participantes', 'c3', 's')}
       ${['otorgado', 'pendiente_reconsentir'].includes((estados.find(x => x.tipo === 'consentimiento') || {}).estado)
         ? `<button class="btn s" data-act="act58RetiroForm">Registrar retiro</button>` : ''}
@@ -555,7 +562,8 @@
         ? `<button class="btn s" data-act="act58ReconsForm">Reconsentir (nueva versión)</button>` : ''}
       ${['Investigador','Director'].includes(S.role)
         ? `<button class="btn s" data-act="act58ContactForm">Datos de contacto</button>` : ''}
-      <button class="btn s" data-act="act58IdentityForm">Desenmascarar (acceso excepcional)</button>
+      ${datos.puedeDesenmascarar === true
+        ? '<button class="btn s" data-act="act58IdentityForm">Desenmascarar (acceso excepcional)</button>' : ''}
       </div></div>`);
   };
 
@@ -563,7 +571,14 @@
     const id = R2.participaciones.get(codigo);
     if (!id) throw new Error('No se encontró la participación. Vuelve a cargar la lista del estudio.');
     const datos = await api('GET', '/participaciones/' + encodeURIComponent(id) + '/consentimientos');
-    R2.ficha = { codigo, datos };
+    // H-18: consultar permiso vigente por ficha; ante un error, ocultar la acción.
+    let puedeDesenmascarar = false;
+    try {
+      const permiso = await api('GET', '/participaciones/' + encodeURIComponent(id) +
+        '/permiso-desenmascarar');
+      puedeDesenmascarar = permiso.permitido === true;
+    } catch (_) { /* denegación segura: no mostrar la acción */ }
+    R2.ficha = { codigo, datos, puedeDesenmascarar };
     S.ficha = codigo;
   }
 
@@ -747,6 +762,8 @@
   }
 
   R.act58identity = () => {
+    if (!fichaActual()?.puedeDesenmascarar)
+      return shell('c1', `<div class="card"><div class="msg warn" role="alert">No existe una autorización vigente para desenmascarar esta ficha.</div>${btn('Volver', 'c6', 's')}</div>`);
     const codigoEstudio = R2.estudioParticipacion.get(S.ficha) || S.ceId;
     const estudios = STUDIES.map(s => `<option value="${h(s.id)}" ${s.id === codigoEstudio ? 'selected' : ''}>${h(s.id)} · ${h(s.n)}</option>`).join('');
     return shell('c1', `<div class="card"><h2 class="t">Desenmascarar identidad (acceso excepcional)</h2>
@@ -762,6 +779,8 @@
   };
 
   async function consultarIdentidad() {
+    if (!fichaActual()?.puedeDesenmascarar)
+      throw new Error('No tienes una autorización vigente para esta consulta.');
     const ux = val('act58UXL').toUpperCase();
     const uuid = uuidDe(val('act58Estudio'));
     if (!uuid) throw new Error('Selecciona un estudio válido.');
