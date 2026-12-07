@@ -16,6 +16,7 @@ const PERMISOS = ['puede_consultar', 'puede_cargar', 'puede_modificar', 'puede_d
 const ROLES_SIN_MEMBRESIA = ['Director', 'Soporte'];
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const FECHA_RE = /^\d{4}-\d{2}-\d{2}$/;
+const CORREO_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const conflicto = (codigo, mensaje) => new ErrorApi(409, codigo, mensaje);
 
 function permisos(cuerpo) {
@@ -44,13 +45,25 @@ async function listar(idEstudio, query = {}) {
 }
 
 async function otorgar(idEstudio, cuerpo, actor) {
-  if (typeof cuerpo.id_usuario !== 'string' || !UUID_RE.test(cuerpo.id_usuario)) {
-    throw errores.solicitudInvalida('Falta «id_usuario» o no es válido.');
+  const tieneId = cuerpo.id_usuario !== undefined;
+  const tieneCorreo = cuerpo.correo_usuario !== undefined;
+  if (tieneId === tieneCorreo) {
+    throw errores.solicitudInvalida('Indica «id_usuario» o «correo_usuario», pero no ambos.');
+  }
+  if (tieneId && (typeof cuerpo.id_usuario !== 'string' || !UUID_RE.test(cuerpo.id_usuario))) {
+    throw errores.solicitudInvalida('«id_usuario» no es válido.');
+  }
+  const correo = tieneCorreo && typeof cuerpo.correo_usuario === 'string'
+    ? cuerpo.correo_usuario.trim().toLowerCase() : '';
+  if (tieneCorreo && (!CORREO_RE.test(correo) || correo.length > 254)) {
+    throw errores.solicitudInvalida('Introduce un correo de cuenta válido.');
   }
   const p = permisos(cuerpo);
   let fin = fechaFin(cuerpo.fecha_fin);
 
-  const u = await repo.usuarioParaMembresia(cuerpo.id_usuario);
+  const u = tieneId
+    ? await repo.usuarioParaMembresia(cuerpo.id_usuario)
+    : await repo.usuarioParaMembresiaPorCorreo(correo);
   if (!u) throw errores.noEncontrado('El usuario no existe.');
   if (!u.activo) throw conflicto('USUARIO_BLOQUEADO', 'La cuenta está bloqueada.');
   if (ROLES_SIN_MEMBRESIA.includes(u.nombre_rol)) {
@@ -61,11 +74,11 @@ async function otorgar(idEstudio, cuerpo, actor) {
     if (!fin || fin > venceCuenta) fin = venceCuenta;
   }
 
-  const existente = await repo.buscarPorUsuario(cuerpo.id_usuario, idEstudio);
+  const existente = await repo.buscarPorUsuario(u.id_usuario, idEstudio);
   if (existente && existente.vigente) {
     throw conflicto('MEMBRESIA_EXISTENTE', 'El usuario ya tiene una membresía vigente en este estudio.');
   }
-  const id = await repo.guardar(idEstudio, cuerpo.id_usuario, p, actor.id_usuario, fin,
+  const id = await repo.guardar(idEstudio, u.id_usuario, p, actor.id_usuario, fin,
     existente ? existente.id_membresia : null);
   const m = await repo.obtener(id);
   delete m.id_estudio;

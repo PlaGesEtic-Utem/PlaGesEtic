@@ -24,10 +24,12 @@ const { permitirEnRespuesta } =
 const {
   resolverEstudioDeParticipacion,
 } = require('../middlewares/estudioDeParticipacion');
+const { requierePermiso } = require('../middlewares/controlAcceso');
 
 const {
   noAlmacenar,
   accesoContacto,
+  permisoDesenmascararParticipacion,
 } = require('../middlewares/accesoIdentidad');
 
 const participacionesController =
@@ -119,6 +121,16 @@ module.exports = (pool) => {
    * Si falla la auditoría, responde HTTP 503
    * sin entregar datos personales.
    */
+  // H-18: capacidad de la ficha (sin revelar identidad ni su tipo de autorización).
+  router.get(
+    '/participaciones/:idParticipacion/permiso-desenmascarar',
+    noAlmacenar,
+    marcarAuditoria('identidad', 'leer'),
+    resolverEstudioDeParticipacion,
+    requierePermiso({ recurso: 'participacion', accion: 'leer', permisoEstudio: 'puede_consultar' }),
+    permisoDesenmascararParticipacion
+  );
+
   router.post(
     '/participaciones/:idParticipacion/contacto',
     noAlmacenar,

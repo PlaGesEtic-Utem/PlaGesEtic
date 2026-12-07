@@ -534,6 +534,10 @@
     const f = datos.datos;
     const estados = Array.isArray(f.estado_vigente) ? f.estado_vigente : [];
     const historial = Array.isArray(f.historial) ? f.historial : [];
+    const evidenciaFirmada = historial.some(e =>
+      e.tipo === 'consentimiento' &&
+      ['aceptar', 'reconsentir'].includes(e.tipo_evento) &&
+      Boolean(e.evidencia_hash));
     const nombreEstado = { otorgado: 'Otorgado', negado: 'Negado', revocado: 'Revocado',
       pendiente_reconsentir: 'Pendiente de reconsentimiento', sin_registro: 'Sin registro' };
     return shell('c1', `<div class="card wide"><h2 class="t">Ficha de consentimiento · ${h(c)}</h2>
@@ -548,6 +552,9 @@
       <td>${h(e.tipo_evento)}</td><td>${h(e.tipo)}</td><td>${h(e.version)}</td>
       <td><code>${h(e.evidencia_hash || '—')}</code></td></tr>`).join('')}
       </table></div>${!historial.length ? '<div class="msg info">Todavía no hay decisiones registradas.</div>' : ''}
+      ${evidenciaFirmada
+        ? '<div class="msg ok" role="status">Evidencia firmada registrada ✓</div>'
+        : '<div class="msg info">No hay evidencia firmada registrada en el historial de aceptación o reconsentimiento.</div>'}
       <div class="acts" style="flex-wrap:wrap">${btn('Volver a participantes', 'c3', 's')}
       ${['otorgado', 'pendiente_reconsentir'].includes((estados.find(x => x.tipo === 'consentimiento') || {}).estado)
         ? `<button class="btn s" data-act="act58RetiroForm">Registrar retiro</button>` : ''}
@@ -555,7 +562,8 @@
         ? `<button class="btn s" data-act="act58ReconsForm">Reconsentir (nueva versión)</button>` : ''}
       ${['Investigador','Director'].includes(S.role)
         ? `<button class="btn s" data-act="act58ContactForm">Datos de contacto</button>` : ''}
-      <button class="btn s" data-act="act58IdentityForm">Desenmascarar (acceso excepcional)</button>
+      ${datos.puedeDesenmascarar === true
+        ? '<button class="btn s" data-act="act58IdentityForm">Desenmascarar (acceso excepcional)</button>' : ''}
       </div></div>`);
   };
 
@@ -563,7 +571,14 @@
     const id = R2.participaciones.get(codigo);
     if (!id) throw new Error('No se encontró la participación. Vuelve a cargar la lista del estudio.');
     const datos = await api('GET', '/participaciones/' + encodeURIComponent(id) + '/consentimientos');
-    R2.ficha = { codigo, datos };
+    // H-18: consultar permiso vigente por ficha; ante un error, ocultar la acción.
+    let puedeDesenmascarar = false;
+    try {
+      const permiso = await api('GET', '/participaciones/' + encodeURIComponent(id) +
+        '/permiso-desenmascarar');
+      puedeDesenmascarar = permiso.permitido === true;
+    } catch (_) { /* denegación segura: no mostrar la acción */ }
+    R2.ficha = { codigo, datos, puedeDesenmascarar };
     S.ficha = codigo;
   }
 
@@ -747,6 +762,8 @@
   }
 
   R.act58identity = () => {
+    if (!fichaActual()?.puedeDesenmascarar)
+      return shell('c1', `<div class="card"><div class="msg warn" role="alert">No existe una autorización vigente para desenmascarar esta ficha.</div>${btn('Volver', 'c6', 's')}</div>`);
     const codigoEstudio = R2.estudioParticipacion.get(S.ficha) || S.ceId;
     const estudios = STUDIES.map(s => `<option value="${h(s.id)}" ${s.id === codigoEstudio ? 'selected' : ''}>${h(s.id)} · ${h(s.n)}</option>`).join('');
     return shell('c1', `<div class="card"><h2 class="t">Desenmascarar identidad (acceso excepcional)</h2>
@@ -762,6 +779,8 @@
   };
 
   async function consultarIdentidad() {
+    if (!fichaActual()?.puedeDesenmascarar)
+      throw new Error('No tienes una autorización vigente para esta consulta.');
     const ux = val('act58UXL').toUpperCase();
     const uuid = uuidDe(val('act58Estudio'));
     if (!uuid) throw new Error('Selecciona un estudio válido.');
@@ -1232,15 +1251,23 @@
   let act73Documentos = [];
   let act73EstudioConsultado = null;
   let act73ErrorConsulta = '';
+  let act73PuedeCargar = false;
+  let act73PermisoConsultado = false;
 
   async function consultarDocumentosAct73(codigo) {
     act73Documentos = [];
     act73EstudioConsultado = codigo;
     act73ErrorConsulta = '';
+    act73PuedeCargar = false;
+    act73PermisoConsultado = false;
     const id = uuidDe(codigo);
     if (!id) return;
     try {
       act73Documentos = lista(await api('GET', '/estudios/' + encodeURIComponent(id) + '/documentos-consentimiento'));
+      // H-20: la capacidad depende de la membresía vigente, no solo del rol visible.
+      const permisos = await api('GET', '/estudios/' + encodeURIComponent(id) + '/permisos-actuales');
+      act73PuedeCargar = permisos.puede_cargar === true;
+      act73PermisoConsultado = true;
     } catch (e) {
       act73ErrorConsulta = e.mensaje || 'No se pudieron consultar los documentos del estudio.';
     }
@@ -1251,7 +1278,7 @@
     const docs = act73EstudioConsultado === S.fstudy ? act73Documentos : [];
     const error = act73EstudioConsultado === S.fstudy ? act73ErrorConsulta : '';
     const opciones = STUDIES.map(s => `<option value="${h(s.id)}" ${s.id === S.fstudy ? 'selected' : ''}>${h(s.id)} · ${h(s.n)}</option>`).join('');
-    const permiteCarga = estudio && estudio.e !== 'Cerrado' && ['Director', 'Investigador', 'Asistente'].includes(S.role);
+    const permiteCarga = estudio && estudio.e !== 'Cerrado' && act73PermisoConsultado && act73PuedeCargar;
     return shell('d2', `<div class="card wide">
       <h2 class="t">Documentos de consentimiento</h2>
       <p class="sub">Versiones PDF registradas en la API. Los audios, videos y archivos de sesiones no se administran desde este módulo.</p>
@@ -1266,6 +1293,10 @@
           <td><code style="overflow-wrap:anywhere">${h(d.documento_hash || '—')}</code></td></tr>`).join('')}
         </table></div>`}
       ${estudio?.e === 'Cerrado' ? '<div class="msg warn">Estudio cerrado: no se pueden subir nuevas versiones.</div>' : ''}
+      ${estudio && estudio.e !== 'Cerrado' && !error && act73PermisoConsultado && !act73PuedeCargar
+        ? '<div class="msg warn" role="alert">No tienes permiso de carga en este estudio. Solicita acceso al Investigador responsable antes de subir documentos.</div>' : ''}
+      ${estudio && estudio.e !== 'Cerrado' && !error && !act73PermisoConsultado
+        ? '<div class="msg warn" role="alert">No se pudo verificar el permiso de carga; por seguridad se deshabilitó la subida.</div>' : ''}
       <div class="acts"><span></span>
         ${permiteCarga ? '<button type="button" class="btn p" data-go="d1">+ Nueva versión PDF</button>' : ''}
       </div>
@@ -1275,6 +1306,8 @@
   R.d1 = () => {
     const estudio = STUDIES.find(s => s.id === S.fstudy);
     if (!estudio) return shell('d2', `<div class="card"><h2 class="t">Selecciona primero un estudio</h2>${btn('Volver', 'd2', 's')}</div>`);
+    if (!act73PermisoConsultado || !act73PuedeCargar || estudio.e === 'Cerrado')
+      return shell('d2', `<div class="card"><div class="msg warn" role="alert">No tienes permiso para subir documentos en el estudio seleccionado.</div>${btn('Volver', 'd2', 's')}</div>`);
     return shell('d2', `<div class="card">
       <h2 class="t">Subir nueva versión de consentimiento</h2>
       <p class="sub">Estudio: <b>${h(estudio.id)}</b> · ${h(estudio.n)}</p>
@@ -1315,8 +1348,9 @@
     const salida = document.getElementById('act73Error');
     salida.textContent = '';
     if (!R2.token || !uuid) { salida.textContent = 'Selecciona un estudio e inicia sesión.'; return; }
-    if (!['Director', 'Investigador', 'Asistente'].includes(S.role)) {
-      salida.textContent = 'Tu rol no puede subir documentos desde esta pantalla.'; return;
+    if (!act73PermisoConsultado || !act73PuedeCargar ||
+        !['Director', 'Investigador', 'Asistente'].includes(S.role)) {
+      salida.textContent = 'No tienes permiso de carga en este estudio.'; return;
     }
     if (!['consentimiento', 'asentimiento'].includes(tipo)) { salida.textContent = 'Selecciona un tipo válido.'; return; }
     if (!ACT73_VERSION_RE.test(version)) { salida.textContent = 'Versión inválida: hasta 20 caracteres, letras, números, punto o guion.'; return; }
@@ -1353,6 +1387,7 @@
   go = function (id) {
     if (id === 'a1') {
       act73Documentos = []; act73EstudioConsultado = null; act73ErrorConsulta = '';
+      act73PuedeCargar = false; act73PermisoConsultado = false;
       return act73GoAnterior(id);
     }
     if (!['d1', 'd2'].includes(id) || !R2.token || R2.usuario?.debe_cambiar_password)
@@ -1364,8 +1399,8 @@
     const estudio = STUDIES.find(s => s.id === S.fstudy);
     if (!estudio) { toast('Selecciona primero un estudio.', 'err'); return go('d2'); }
     if (estudio.e === 'Cerrado') { toast('No se puede cargar en un estudio cerrado.', 'err'); return; }
-    if (!['Director', 'Investigador', 'Asistente'].includes(S.role)) {
-      toast('Tu rol no permite subir documentos.', 'err'); return;
+    if (!act73PermisoConsultado || !act73PuedeCargar) {
+      toast('No tienes permiso de carga en este estudio o no se pudo verificar.', 'err'); return;
     }
     return goProto('d1');
   };
@@ -1845,7 +1880,7 @@
       .map(r => `<option value="${h(r)}" ${r === u.nombre_rol ? 'selected' : ''}>${h(r)}</option>`)
       .join('');
 
-    return `<tr>
+    return `<tr data-act73-user="${h(u.id_usuario)}">
       <td><b>${h(u.nombre)}</b><div class="hint">${h(u.correo)}</div></td>
       <td>${puedeGestionar && !esPropio
         ? `<select data-act73-rol="1" aria-label="Rol de ${h(u.correo)}">${opcionesRol}</select>
@@ -1890,13 +1925,35 @@
         su aplicación autenticadora en su próximo inicio de sesión.
       </div>` : ''}
 
+      <div class="fld" style="display:flex;flex-wrap:wrap;gap:12px;align-items:flex-end;margin-bottom:14px">
+        <label style="flex:2;min-width:190px" for="act73-buscar">Buscar por nombre o correo
+          <input id="act73-buscar" type="search" autocomplete="off"
+            placeholder="Escribe un nombre o correo">
+        </label>
+        <label style="flex:1;min-width:145px" for="act73-filtro-rol">Filtrar por rol
+          <select id="act73-filtro-rol"><option value="">Todos los roles</option>
+            ${act73Roles.map(rol => `<option value="${h(rol)}">${h(rol)}</option>`).join('')}
+          </select>
+        </label>
+        <label style="flex:1;min-width:145px" for="act73-filtro-estado">Filtrar por estado
+          <select id="act73-filtro-estado"><option value="">Todos los estados</option>
+            <option value="Activa">Activa</option><option value="Bloqueada">Bloqueada</option>
+            <option value="Vencida">Vencida</option>
+          </select>
+        </label>
+      </div>
+      <p id="act73-cuentas-contador" class="hint" role="status" aria-live="polite">
+        ${act73Usuarios.length} cuentas disponibles
+      </p>
       <div class="tw"><table>
         <thead><tr>
           <th>Nombre / correo</th><th>Rol</th><th>Estado</th>
           <th>MFA</th><th>Vence</th><th>Acciones</th>
         </tr></thead>
-        <tbody>${act73Usuarios.map(act73FilaUsuario).join('') ||
-          '<tr><td colspan="6">No hay cuentas disponibles.</td></tr>'}</tbody>
+        <tbody id="act73-cuentas-filas">${act73Usuarios.map(act73FilaUsuario).join('') ||
+          '<tr><td colspan="6">No hay cuentas disponibles.</td></tr>'}
+          <tr id="act73-sin-resultados" style="display:none"><td colspan="6">No hay cuentas que coincidan con los filtros.</td></tr>
+        </tbody>
       </table></div>
 
       <div class="hint" style="margin-top:12px">
@@ -1908,6 +1965,39 @@
 
   R.e1 = () => act73RenderUsuarios('e1');
   R.e3 = () => act73RenderUsuarios('e3');
+
+  // H-01, U11 y U21: búsquedas y filtros locales sobre cuentas reales, sin UUID visible.
+  function act73AplicarFiltros() {
+    const campo = document.getElementById('act73-buscar');
+    if (!campo) return;
+    const texto = campo.value.trim().toLocaleLowerCase('es');
+    const rol = document.getElementById('act73-filtro-rol')?.value || '';
+    const estado = document.getElementById('act73-filtro-estado')?.value || '';
+    let visibles = 0;
+    document.querySelectorAll('#act73-cuentas-filas tr[data-act73-user]').forEach(fila => {
+      const usuario = act73Usuarios.find(u => u.id_usuario === fila.dataset.act73User);
+      if (!usuario) { fila.style.display = 'none'; return; }
+      const coincideNombre = [usuario.nombre, usuario.correo]
+        .some(valor => String(valor || '').toLocaleLowerCase('es').includes(texto));
+      const coincideRol = !rol || usuario.nombre_rol === rol;
+      const coincideEstado = !estado || window.PlaGesAct80Jueves.estadoCuenta(usuario) === estado;
+      const mostrar = coincideNombre && coincideRol && coincideEstado;
+      fila.style.display = mostrar ? '' : 'none';
+      if (mostrar) visibles += 1;
+    });
+    const contador = document.getElementById('act73-cuentas-contador');
+    if (contador) contador.textContent = visibles + ' de ' + act73Usuarios.length + ' cuentas';
+    const vacio = document.getElementById('act73-sin-resultados');
+    if (vacio) vacio.style.display = visibles === 0 && act73Usuarios.length > 0 ? '' : 'none';
+  }
+
+  document.addEventListener('input', e => {
+    if (e.target?.id === 'act73-buscar') act73AplicarFiltros();
+  });
+  document.addEventListener('change', e => {
+    if (['act73-filtro-rol', 'act73-filtro-estado'].includes(e.target?.id))
+      act73AplicarFiltros();
+  });
 
   R.e2 = () => shell('e2', `<div class="card">
     <h2 class="t">Crear cuenta</h2>
@@ -2174,13 +2264,12 @@
 
       <form id="act73-asig-form">
         <div class="fld">
-          <label for="act73-asig-usuario">Identificador de la cuenta</label>
-          <input id="act73-asig-usuario" required maxlength="36"
-            autocomplete="off"
-            placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx">
+          <label for="act73-asig-usuario">Correo de la cuenta existente</label>
+          <input id="act73-asig-usuario" type="email" required maxlength="254"
+            autocomplete="off" placeholder="persona@ejemplo.cl">
           <div class="hint">
-            Por ahora, la API exige este identificador para agregar a alguien.
-            Solicítalo al administrador de cuentas. No se muestra en los listados públicos.
+            Ingresa el correo institucional de una cuenta ya creada. El sistema
+            identificará la cuenta sin pedir códigos técnicos y mostrará su nombre y rol.
           </div>
         </div>
 
@@ -2287,12 +2376,12 @@
         R2.usuario?.debe_cambiar_password) return;
 
     const usuario =
-      (document.getElementById('act73-asig-usuario')?.value || '').trim();
+      (document.getElementById('act73-asig-usuario')?.value || '').trim().toLowerCase();
     const fin =
       document.getElementById('act73-asig-fin')?.value || '';
 
-    if (!act73AsigUuidRe.test(usuario)) {
-      return toast('Introduce un UUID válido.', 'err');
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(usuario)) {
+      return toast('Introduce un correo de cuenta válido.', 'err');
     }
 
     const idEstudio = uuidDe(act73AsigEstudio);
@@ -2319,7 +2408,7 @@
           'POST',
           '/estudios/' + encodeURIComponent(idEstudio) + '/membresias',
           {
-            id_usuario: usuario,
+            correo_usuario: usuario,
             ...permisos,
             ...(fin ? { fecha_fin: fin } : {})
           }
