@@ -127,7 +127,7 @@ module.exports = (pool) => {
     noAlmacenar,
     marcarAuditoria('identidad', 'leer'),
     resolverEstudioDeParticipacion,
-    requierePermiso({ recurso: 'consentimiento', accion: 'leer', permisoEstudio: 'puede_consultar' }),
+    requierePermiso({ recurso: 'participacion', accion: 'leer', permisoEstudio: 'puede_consultar' }),
     permisoDesenmascararParticipacion
   );
 
