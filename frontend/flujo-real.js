@@ -531,6 +531,17 @@
       <h2 class="t">Ficha de consentimiento · ${h(c)}</h2>
       <div class="msg warn">No se pudo cargar la ficha desde la API.</div>
       <div class="acts">${btn('Volver', 'c3', 's')}</div></div>`);
+    // H-18: el Director puede consultar la capacidad de identidad, pero la matriz
+    // RBAC no le concede leer el historial de consentimientos. No inventar datos.
+    if (datos.soloIdentidad) return shell('c1', `<div class="card wide">
+      <h2 class="t">Acceso a identidad · ${h(c)}</h2>
+      <p class="sub">Consulta de autorización sin exponer nombre, RUT ni correo.</p>
+      <div class="msg info">El historial de consentimientos no está disponible para el rol Director en esta pantalla.</div>
+      <div class="acts" style="flex-wrap:wrap">${btn('Volver a participantes', 'c3', 's')}
+        <button class="btn s" data-act="act58ContactForm">Datos de contacto</button>
+        ${datos.puedeDesenmascarar === true
+          ? '<button class="btn s" data-act="act58IdentityForm">Desenmascarar (acceso excepcional)</button>' : ''}
+      </div></div>`);
     const f = datos.datos;
     const estados = Array.isArray(f.estado_vigente) ? f.estado_vigente : [];
     const historial = Array.isArray(f.historial) ? f.historial : [];
@@ -570,7 +581,11 @@
   async function cargarFicha(codigo) {
     const id = R2.participaciones.get(codigo);
     if (!id) throw new Error('No se encontró la participación. Vuelve a cargar la lista del estudio.');
-    const datos = await api('GET', '/participaciones/' + encodeURIComponent(id) + '/consentimientos');
+    // El Director no dispone de consentimiento/leer: consultar esa ruta devuelve 403.
+    // Mantener sus datos fuera de la vista y verificar la capacidad H-18 por separado.
+    const soloIdentidad = S.role === 'Director';
+    const datos = soloIdentidad ? null : await api('GET',
+      '/participaciones/' + encodeURIComponent(id) + '/consentimientos');
     // H-18: consultar permiso vigente por ficha; ante un error, ocultar la acción.
     let puedeDesenmascarar = false;
     try {
@@ -578,7 +593,7 @@
         '/permiso-desenmascarar');
       puedeDesenmascarar = permiso.permitido === true;
     } catch (_) { /* denegación segura: no mostrar la acción */ }
-    R2.ficha = { codigo, datos, puedeDesenmascarar };
+    R2.ficha = { codigo, datos, puedeDesenmascarar, soloIdentidad };
     S.ficha = codigo;
   }
 
