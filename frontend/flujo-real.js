@@ -2569,6 +2569,21 @@
   let act91AuditTotal = 0;
   let act91AuditError = '';
 
+  // Nombres legibles en la bitácora. Solo se usan directorios ya autorizados
+  // para el rol; sin acceso a ellos se muestra un texto neutral, no un UUID.
+  function act91AuditNombreUsuario(id) {
+    if (!id) return 'Intento sin cuenta';
+    if (id === R2.usuario?.id_usuario) return R2.usuario.nombre || 'Mi cuenta';
+    const cuenta = S.role === 'Director'
+      ? act73Usuarios.find(u => u.id_usuario === id) : null;
+    return cuenta?.nombre || 'Cuenta no identificada';
+  }
+  function act91AuditNombreEstudio(id) {
+    if (!id) return '—';
+    const estudio = STUDIES.find(e => e._uuid === id);
+    return estudio?.id || 'Estudio no identificado';
+  }
+
   function act91AuditFecha(valor) {
     if (!valor || Number.isNaN(Date.parse(valor))) return '—';
     return new Date(valor).toLocaleString('es-CL', {
@@ -2671,21 +2686,32 @@
           </div>
 
           <div class="fld">
-            <label for="act91AuditUsuario">Usuario (identificador UUID)</label>
-            <input id="act91AuditUsuario" type="text"
-              autocomplete="off"
-              placeholder="Ej.: 123e4567-e89b-12d3-a456-426614174000"
-              value="${h(act91AuditFiltros.id_usuario)}">
-            <div class="hint">Ingresa el identificador de la cuenta.
-              Esta versión de la API no permite filtrar por correo.</div>
+            <label for="act91AuditUsuario">Usuario</label>
+            <select id="act91AuditUsuario">
+              <option value="">Todos los usuarios</option>
+              ${(S.role === 'Director'
+                ? act73Usuarios : R2.usuario?.id_usuario ? [{
+                    id_usuario: R2.usuario.id_usuario,
+                    nombre: R2.usuario.nombre || 'Mi cuenta',
+                    correo: R2.usuario.correo || ''
+                  }] : [])
+                .map(u => `<option value="${h(u.id_usuario)}"
+                    ${act91AuditFiltros.id_usuario === u.id_usuario ? 'selected' : ''}>
+                    ${h(u.nombre || u.correo || 'Cuenta')}
+                  </option>`).join('')}
+            </select>
           </div>
 
           <div class="fld">
-            <label for="act91AuditEstudio">Estudio (UUID, opcional)</label>
-            <input id="act91AuditEstudio" type="text"
-              autocomplete="off"
-              placeholder="Identificador UUID del estudio"
-              value="${h(act91AuditFiltros.id_estudio)}">
+            <label for="act91AuditEstudio">Estudio</label>
+            <select id="act91AuditEstudio">
+              <option value="">Todos los estudios</option>
+              ${STUDIES.filter(e => e._uuid).map(e => `
+                <option value="${h(e._uuid)}"
+                  ${act91AuditFiltros.id_estudio === e._uuid ? 'selected' : ''}>
+                  ${h(e.id)} · ${h(e.n)}
+                </option>`).join('')}
+            </select>
           </div>
 
           <div class="fld">
@@ -2738,10 +2764,10 @@
           <tbody>
             ${act91AuditDatos.map(a => `<tr>
               <td>${h(act91AuditFecha(a.fecha_hora))}</td>
-              <td><code>${h(a.id_usuario || '—')}</code></td>
+              <td>${h(act91AuditNombreUsuario(a.id_usuario))}</td>
               <td>${h(a.accion || '—')}</td>
               <td>${h(a.entidad || '—')}</td>
-              <td><code>${h(a.id_estudio || '—')}</code></td>
+              <td>${h(act91AuditNombreEstudio(a.id_estudio))}</td>
               <td>${h(a.resultado === 'exito' ? 'Correcto'
                 : a.resultado === 'error' ? 'Error'
                 : a.resultado || '—')}</td>
@@ -2795,6 +2821,10 @@
   }
 
   async function act91AuditAbrir() {
+    if (S.role === 'Director') {
+      try { await act73CargarUsuarios(); }
+      catch (_) { act73Usuarios = []; } // No inventar identidades si falla el directorio.
+    }
     act91AuditDatos = [];
     act91AuditTotal = 0;
     act91AuditError = '';
