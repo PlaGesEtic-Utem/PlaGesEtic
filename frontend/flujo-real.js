@@ -205,8 +205,8 @@
 
     qrEl.innerHTML = `<div class="box">
       <h3>Activa la verificación en dos pasos</h3>
-      <p>Escanea este QR con Google Authenticator o Microsoft Authenticator.
-        Se genera desde la API real y todavía <b>no activa</b> el MFA.</p>
+      <p>Escanea este código con Google Authenticator o Microsoft Authenticator.
+        Después escribe el código de 6 dígitos que muestra la aplicación para activar la verificación en dos pasos.</p>
       <div class="img">${qr.createImgTag(6, 8)}</div>
       <p style="font-size:13px"><b>¿No puedes escanear?</b> Añade la cuenta manualmente con esta clave:</p>
       <code id="act80-mfa-clave" style="display:block;overflow-wrap:anywhere;font-size:15px;letter-spacing:.08em;user-select:all;background:#f1f3fc;padding:10px;border-radius:8px">${h(claveManual)}</code>
@@ -467,10 +467,10 @@
   // ---------- pantallas: pequeños ajustes de texto sobre el prototipo ----------
   const a1V = R.a1;
   R.a1 = () => a1V()
-    .replace(/value="test_[a-z]+@uxlab\.utem\.cl"/, `value="${R2.correo || 'test_investigador@uxlab.test'}"`)
-    .replace('<input id="pw" type="password" value="••••••••">', '<div class="rl-pw"><input id="pw" type="password" value="Plagesetic.2026" autocomplete="current-password"><button type="button" class="rl-ver" data-act="verpw" aria-pressed="false" aria-label="Mostrar contraseña">Mostrar</button></div>')
+    .replace(/<input id="u"[^>]*>/, '<input id="u" type="email" value="" autocomplete="username">')
+    .replace(/<input id="pw"[^>]*>/, '<div class="rl-pw"><input id="pw" type="password" value="" autocomplete="current-password"><button type="button" class="rl-ver" data-act="verpw" aria-pressed="false" aria-label="Mostrar contraseña">Mostrar</button></div>')
     .replace(/<label class="chk">[\s\S]*?<\/label>/, '')
-    .replace('<button class="lnk" data-act="err">Simular contraseña incorrecta</button>', '<span class="hint">Usuarios de prueba: test_[rol]@uxlab.test · clave Plagesetic.2026</span>')
+    .replace('<button class="lnk" data-act="err">Simular contraseña incorrecta</button>', '')
     .replace('Usuario o contraseña incorrectos.', S.errMsg || 'Usuario o contraseña incorrectos.');
 
   const a2V = R.a2;
@@ -1040,7 +1040,7 @@
           act74MfaEnrolamiento = false;
           goProto('a2');
         } catch (e) {
-          S.err = true; S.errMsg = e.codigo === 'MFA_PENDIENTE' ? 'Tu cuenta aún no tiene configurada la verificación en dos pasos. Contacta a Soporte.' : e.codigo === 'CREDENCIALES_INVALIDAS' ? 'Correo o contraseña incorrectos.' : e.codigo === 'DEMASIADOS_INTENTOS' ? 'Demasiados intentos. Espera un momento antes de volver a ingresar.' : e.codigo === 'SIN_RED' ? e.mensaje : 'No se pudo iniciar sesión. Intenta nuevamente más tarde.';
+          S.err = true; S.errMsg = e.codigo === 'MFA_PENDIENTE' ? 'Tu cuenta aún no tiene configurada la verificación en dos pasos. Contacta a Soporte.' : e.codigo === 'CREDENCIALES_INVALIDAS' ? 'Correo o contraseña incorrectos.' : e.codigo === 'PASSWORD_TEMPORAL_VENCIDA' ? (e.mensaje || 'Tu contraseña temporal venció: dura 48 horas. Pide al Director o a Soporte que te generen una nueva.') : e.codigo === 'DEMASIADOS_INTENTOS' ? 'Demasiados intentos. Espera un momento antes de volver a ingresar.' : e.codigo === 'SIN_RED' ? e.mensaje : 'No se pudo iniciar sesión. Intenta nuevamente más tarde.';
           render();
         }
       });
@@ -2966,6 +2966,12 @@
     if (accion === 'act91AuditLimpiar') {
       act91AuditFiltros = act91AuditFiltrosVacios();
       act91AuditDesplazamiento = 0;
+      // Limpiar los seis controles antes de volver a solicitar el listado.
+      for (const id of ['act91AuditAccion', 'act91AuditResultado',
+        'act91AuditUsuario', 'act91AuditEstudio', 'act91AuditDesde', 'act91AuditHasta']) {
+        const campo = document.getElementById(id);
+        if (campo) campo.value = '';
+      }
       conEspera(act91AuditAbrir);
       return;
     }
@@ -3625,6 +3631,7 @@
 
         await api('POST', '/estudios/' + encodeURIComponent(uuid) + '/activar');
         await cargarEstudios();
+        await act80Consultar(); // Refresca la lista paginada, sin recargar el navegador.
         await act91CecCargar();
         toast('Estudio activado correctamente.', 'ok');
       } catch (err) {
