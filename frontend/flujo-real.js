@@ -1223,6 +1223,13 @@
   async function guardarEstudio() {
     const codigo = val('cc');
     if (!codigo) { toast('Escribe el código del estudio.', 'err'); return null; }
+    // Los campos obligatorios de creación coinciden con el contrato real de la API.
+    if (S.estudioNuevo && !val('cn')) {
+      toast('Escribe el nombre del estudio.', 'err'); return null;
+    }
+    if (S.estudioNuevo && !val('fi')) {
+      toast('Indica la fecha de inicio del estudio.', 'err'); return null;
+    }
     const idExistente = uuidDe(codigo);
     // En un estudio nuevo no se permite reutilizar un código: terminaría editando otro estudio
     if (S.estudioNuevo && idExistente) {
@@ -1288,6 +1295,11 @@
     return h
       .replace(/<input id="cc" value="[^"]*">/, '<input id="cc" value="" placeholder="Ej.: EST-11" autocomplete="off">')
       .replace(/<input id="cn" value="[^"]*">/, '<input id="cn" value="" autocomplete="off">')
+      .replace('<div class="grid2">',
+        '<p class="hint" id="act91-u19-leyenda">Los campos marcados con * son obligatorios.</p><div class="grid2">')
+      .replace(/(<input id="cc"[^>]*)(>)/, '$1 required aria-describedby="act91-u19-leyenda"$2')
+      .replace(/(<input id="cn"[^>]*)(>)/, '$1 required aria-describedby="act91-u19-leyenda"$2')
+      .replace(/(<input id="fi"[^>]*)(>)/, '$1 required aria-describedby="act91-u19-leyenda"$2')
       .replace(/<div class="msg (ok|warn)">[\s\S]*?<\/div>/,
         '<div class="msg info">Estudio nuevo: al guardarlo queda en <b>borrador</b>. Para activarlo hay que registrar la aprobación del Comité de Ética en el paso siguiente.</div>')
       .replace(/<button class="btn p" data-go="(c3|c2e)"[^>]*>[^<]*<\/button>/,
@@ -3001,6 +3013,7 @@
     q: '', estado: '', soloMios: false, orden: 'fecha',
     pagina: 1, limite: 20, total: 0, datos: [],
     modo: '', error: '', cargando: false, iniciado: false,
+    resumenesConsentimiento: new Map(),
     secuencia: 0, espera: null
   };
   let act80SesionAnterior = R2.token;
@@ -3025,6 +3038,8 @@
 
   async function act80Consultar() {
     const n = ++act80Estado.secuencia;
+    const tokenConsultado = R2.token;
+    act80Estado.resumenesConsentimiento.clear();
     act80Estado.cargando = true;
     act80Estado.error = '';
     try {
@@ -3048,6 +3063,30 @@
         };
         if (anterior) Object.assign(anterior, info);
         else STUDIES.push({ ...info, p: '—' });
+      }
+
+      // U07: resumen autorizado para cada estudio visible, no solo para su página
+      // de participantes. Las fallas individuales NO bloquean el listado.
+      if (S.role === 'Investigador') {
+        const resumenes = await Promise.all(resultado.datos.map(async e => {
+          if (!e.id_estudio) return null;
+          try {
+            const resumen = await api('GET',
+              '/estudios/' + encodeURIComponent(e.id_estudio) +
+              '/participaciones/resumen-consentimientos');
+            const campos = ['total', 'otorgado', 'pendiente_reconsentir',
+              'negado', 'revocado', 'sin_registro'];
+            if (!resumen || !campos.every(campo =>
+              Number.isInteger(resumen[campo]) && resumen[campo] >= 0)) return null;
+            return [e.id_estudio, resumen];
+          } catch (_) {
+            return null; // Sin autorización o sin resumen: nunca simular un 0.
+          }
+        }));
+        if (n !== act80Estado.secuencia || tokenConsultado !== R2.token) return;
+        for (const entrada of resumenes) {
+          if (entrada) act80Estado.resumenesConsentimiento.set(entrada[0], entrada[1]);
+        }
       }
     } catch (error) {
       if (n !== act80Estado.secuencia) return;
@@ -3078,6 +3117,23 @@
       const nombre = e.nombre || previo.n || '—';
       const estado = ESTADO[e.estado] || e.estado || '—';
       const participantes = previo.p == null ? '—' : previo.p;
+
+      const esInvestigador = S.role === 'Investigador';
+      const resumen = esInvestigador
+        ? act80Estado.resumenesConsentimiento.get(e.id_estudio) : null;
+      const descripcionResumen = resumen
+        ? 'Otorgados ' + resumen.otorgado + ' de ' + resumen.total +
+          ' · Pendientes: ' + resumen.pendiente_reconsentir +
+          ' · Negados: ' + resumen.negado +
+          ' · Revocados: ' + resumen.revocado +
+          ' · Sin registro: ' + resumen.sin_registro
+        : 'El resumen de consentimientos no está disponible.';
+      const indicadorConsentimientos = resumen
+        ? '<span title="' + act80Esc(descripcionResumen) + '" aria-label="' +
+          act80Esc(descripcionResumen) + '">' +
+          act80Esc(resumen.otorgado + '/' + resumen.total + ' otorgados') +
+          '</span>'
+        : '<span title="' + act80Esc(descripcionResumen) + '">No disponible</span>';
       const esActivo = e.estado === 'activo';
       const esCerrado = e.estado === 'cerrado';
       const puedeEditar = S.role === 'Investigador' && !esCerrado;
@@ -3086,7 +3142,7 @@
         `<td>${act80Esc(nombre)}</td>` +
         `<td><span class="pill ${esActivo ? 'ok' : esCerrado ? 'err' : 'n'}">${act80Esc(estado)}</span></td>` +
         `<td>${esActivo ? 'Estudio activo' : 'Pendiente de aprobación'}</td>` +
-        `<td>${act80Esc(participantes)}</td><td>` +
+        `<td>${act80Esc(participantes)}</td>${esInvestigador ? `<td>${indicadorConsentimientos}</td>` : ''}<td>` +
         (puedeEditar ? `<button class="lnk" data-act="stuEdit" data-id="${act80Esc(codigo)}">Editar</button> · ` : '') +
         `<button class="lnk" data-act="stuVer" data-id="${act80Esc(codigo)}">Ver participantes</button>` +
         (puedeCerrar ? ` · <button class="lnk" data-act="closeSel" data-id="${act80Esc(codigo)}">Cerrar</button>` : '') +
@@ -3097,8 +3153,8 @@
       act80Estado.error ? 'No se pudieron cargar los resultados.' :
       'No se encontraron estudios con estos filtros.';
     return `<div class="tw"><table><thead><tr><th>Código</th><th>Estudio</th><th>Estado</th>` +
-      '<th>Comité de Ética</th><th>Participantes</th><th>Acciones</th></tr></thead>' +
-      `<tbody>${filas || `<tr><td colspan="6">${textoVacio}</td></tr>`}</tbody></table></div>`;
+      `<th>Comité de Ética</th><th>Participantes</th>${S.role === 'Investigador' ? '<th>Consentimientos</th>' : ''}<th>Acciones</th></tr></thead>` +
+      `<tbody>${filas || `<tr><td colspan="${S.role === 'Investigador' ? 7 : 6}">${textoVacio}</td></tr>`}</tbody></table></div>`;
   }
 
   const act80C1Anterior = R.c1;
@@ -3107,6 +3163,7 @@
       act80SesionAnterior = R2.token;
       clearTimeout(act80Estado.espera);
       ++act80Estado.secuencia;
+      act80Estado.resumenesConsentimiento.clear();
       Object.assign(act80Estado, { q: '', estado: '', soloMios: false, pagina: 1, total: 0, datos: [], modo: '', error: '', cargando: false, iniciado: false });
     }
     const html = act80C1Anterior();
@@ -3908,6 +3965,7 @@
           etiqueta.textContent.includes('*')) continue;
       const asterisco = document.createElement('span');
       asterisco.className = 'act91-u19-obligatorio';
+      asterisco.style.color = 'var(--err, #B42318)';
       asterisco.textContent = ' *';
       asterisco.setAttribute('aria-label', 'obligatorio');
       etiqueta.append(asterisco);
