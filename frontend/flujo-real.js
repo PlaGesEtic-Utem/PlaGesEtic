@@ -2318,17 +2318,23 @@
       <h3 style="font-size:16px;margin:18px 0 8px">Integrantes actuales</h3>
       <div class="tw"><table>
         <tr><th>Nombre</th><th>Rol</th><th>Consultar</th><th>Cargar</th><th>Modificar</th><th>Descargar</th><th>Exportar</th><th>Vence</th><th>Acciones</th></tr>
-        ${act73AsigMiembros.map(m => `<tr>
+        ${act73AsigMiembros.map(m => {
+          const responsable = R2.estudios?.find(e => e.id_estudio === uuidDe(codigo))?.id_responsable;
+          // Sin confirmación del responsable, bloquear preventivamente la edición.
+          const esResponsable = !responsable || m.id_usuario === responsable;
+          return `<tr data-responsable="${esResponsable}">
           <td>${h(m.nombre)}<div class="hint">${h(m.correo)}</div></td>
           <td>${h(m.nombre_rol)}</td>
           <td><input type="checkbox" data-perm="puede_consultar" ${m.puede_consultar ? 'checked' : ''} disabled aria-label="Consultar"></td>
-          <td><input type="checkbox" data-perm="puede_cargar" ${m.puede_cargar ? 'checked' : ''} aria-label="Cargar"></td>
-          <td><input type="checkbox" data-perm="puede_modificar" ${m.puede_modificar ? 'checked' : ''} aria-label="Modificar"></td>
-          <td><input type="checkbox" data-perm="puede_descargar" ${m.puede_descargar ? 'checked' : ''} aria-label="Descargar"></td>
-          <td><input type="checkbox" data-perm="puede_exportar" ${m.puede_exportar ? 'checked' : ''} aria-label="Exportar"></td>
+          <td><input type="checkbox" data-perm="puede_cargar" ${m.puede_cargar ? 'checked' : ''} ${esResponsable ? 'disabled' : ''} aria-label="Cargar"></td>
+          <td><input type="checkbox" data-perm="puede_modificar" ${m.puede_modificar ? 'checked' : ''} ${esResponsable ? 'disabled' : ''} aria-label="Modificar"></td>
+          <td><input type="checkbox" data-perm="puede_descargar" ${m.puede_descargar ? 'checked' : ''} ${esResponsable ? 'disabled' : ''} aria-label="Descargar"></td>
+          <td><input type="checkbox" data-perm="puede_exportar" ${m.puede_exportar ? 'checked' : ''} ${esResponsable ? 'disabled' : ''} aria-label="Exportar"></td>
           <td>${h(m.fecha_fin ? String(m.fecha_fin).slice(0, 10) : '—')}</td>
-          <td><button type="button" class="btn s" data-act="act73GuardarPermisos" data-id="${h(m.id_membresia)}">Guardar permisos</button></td>
-        </tr>`).join('') ||
+          <td>${esResponsable
+            ? '<span class="hint">Permisos del responsable: no se editan desde aquí.</span>'
+            : `<button type="button" class="btn s" data-act="act73GuardarPermisos" data-id="${h(m.id_membresia)}">Guardar permisos</button>`}</td>
+        </tr>`; }).join('') ||
         '<tr><td colspan="9">No hay membresías vigentes visibles.</td></tr>'}
       </table></div>
 
@@ -2385,6 +2391,10 @@
     const idMembresia = boton.dataset.id;
     const idEstudio = uuidDe(act73AsigEstudio);
     const fila = boton.closest('tr');
+    if (fila?.dataset.responsable === 'true') {
+      toast('Los permisos del responsable no se modifican desde esta pantalla.', 'err');
+      return;
+    }
 
     if (!act73AsigUuidRe.test(idMembresia) || !idEstudio || !fila) {
       toast('No se pudo identificar la membresía.', 'err');
