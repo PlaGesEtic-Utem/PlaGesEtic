@@ -2280,14 +2280,17 @@
   const act73AsigUuidRe = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
   let act73AsigEstudio = null;
   let act73AsigMiembros = [];
+  let act73AsigResponsable = null;
 
   async function act73AsigConsultar(codigo) {
     const id = uuidDe(codigo);
     if (!id) throw new Error('Selecciona un estudio válido.');
-    const respuesta = await api(
-      'GET', '/estudios/' + encodeURIComponent(id) + '/membresias'
-    );
+    const [respuesta, estudio] = await Promise.all([
+      api('GET', '/estudios/' + encodeURIComponent(id) + '/membresias'),
+      api('GET', '/estudios/' + encodeURIComponent(id))
+    ]);
     act73AsigMiembros = lista(respuesta);
+    act73AsigResponsable = estudio?.id_responsable || null;
     act73AsigEstudio = codigo;
   }
 
@@ -2319,9 +2322,9 @@
       <div class="tw"><table>
         <tr><th>Nombre</th><th>Rol</th><th>Consultar</th><th>Cargar</th><th>Modificar</th><th>Descargar</th><th>Exportar</th><th>Vence</th><th>Acciones</th></tr>
         ${act73AsigMiembros.map(m => {
-          const responsable = R2.estudios?.find(e => e.id_estudio === uuidDe(codigo))?.id_responsable;
           // Sin confirmación del responsable, bloquear preventivamente la edición.
-          const esResponsable = !responsable || m.id_usuario === responsable;
+          const esResponsable = !act73AsigResponsable ||
+            m.id_usuario === act73AsigResponsable;
           return `<tr data-responsable="${esResponsable}">
           <td>${h(m.nombre)}<div class="hint">${h(m.correo)}</div></td>
           <td>${h(m.nombre_rol)}</td>
@@ -3189,7 +3192,9 @@
       const estadoCEC = cecConsultado
         ? !protocolo ? 'Sin aprobación registrada' : (() => {
             const vencimiento = String(protocolo.fecha_vencimiento_cec || '').slice(0, 10);
-            const hoy = new Date().toISOString().slice(0, 10);
+            const hoy = new Intl.DateTimeFormat('en-CA', {
+              timeZone: 'America/Santiago', year: 'numeric', month: '2-digit', day: '2-digit'
+            }).format(new Date());
             const estado = protocolo.estado_cec === 'aprobado' && vencimiento && vencimiento < hoy
               ? 'Aprobación vencida' : (protocolo.estado_cec || 'Sin estado');
             return estado.charAt(0).toUpperCase() + estado.slice(1) +
