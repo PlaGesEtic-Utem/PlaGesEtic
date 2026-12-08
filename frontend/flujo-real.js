@@ -2581,6 +2581,7 @@
   let act91AuditDatos = [];
   let act91AuditTotal = 0;
   let act91AuditError = '';
+  let act91AuditNombresEquipo = new Map();
 
   // Nombres legibles en la bitácora. Solo se usan directorios ya autorizados
   // para el rol; sin acceso a ellos se muestra un texto neutral, no un UUID.
@@ -2589,7 +2590,7 @@
     if (id === R2.usuario?.id_usuario) return R2.usuario.nombre || 'Mi cuenta';
     const cuenta = S.role === 'Director'
       ? act73Usuarios.find(u => u.id_usuario === id) : null;
-    return cuenta?.nombre || 'Cuenta no identificada';
+    return cuenta?.nombre || act91AuditNombresEquipo.get(id) || 'Cuenta no identificada';
   }
   function act91AuditNombreEstudio(id) {
     if (!id) return '—';
@@ -2635,6 +2636,21 @@
       throw new Error('La API devolvió un formato de auditoría inesperado.');
     }
 
+    // Para Investigador, los nombres de miembros se consultan solo en estudios
+    // visibles y autorizados por la API de membresías; no se descifran identidades.
+    act91AuditNombresEquipo.clear();
+    if (S.role === 'Investigador') {
+      const estudios = [...new Set(respuesta.datos.map(a => a.id_estudio).filter(Boolean))];
+      await Promise.all(estudios.map(async id => {
+        try {
+          const miembros = lista(await api('GET',
+            '/estudios/' + encodeURIComponent(id) + '/membresias'));
+          for (const m of miembros) {
+            if (m.id_usuario && m.nombre) act91AuditNombresEquipo.set(m.id_usuario, m.nombre);
+          }
+        } catch (_) { /* Sin permiso de membresía: nombre no disponible. */ }
+      }));
+    }
     act91AuditDatos = respuesta.datos;
     act91AuditTotal = respuesta.paginacion.total;
     act91AuditError = '';
