@@ -3060,6 +3060,7 @@
     pagina: 1, limite: 20, total: 0, datos: [],
     modo: '', error: '', cargando: false, iniciado: false,
     resumenesConsentimiento: new Map(),
+    cecPorEstudio: new Map(),
     secuencia: 0, espera: null
   };
   let act80SesionAnterior = R2.token;
@@ -3086,6 +3087,7 @@
     const n = ++act80Estado.secuencia;
     const tokenConsultado = R2.token;
     act80Estado.resumenesConsentimiento.clear();
+    act80Estado.cecPorEstudio.clear();
     act80Estado.cargando = true;
     act80Estado.error = '';
     try {
@@ -3134,6 +3136,25 @@
           if (entrada) act80Estado.resumenesConsentimiento.set(entrada[0], entrada[1]);
         }
       }
+
+      // Estado CEC real: nunca inferirlo de si el estudio está activo.
+      if (['Investigador', 'Director'].includes(S.role)) {
+        const aprobaciones = await Promise.all(resultado.datos.map(async e => {
+          if (!e.id_estudio) return null;
+          try {
+            const protocolos = lista(await api('GET',
+              '/estudios/' + encodeURIComponent(e.id_estudio) + '/protocolos'));
+            const ultimo = protocolos[0] || null; // API ordena por fecha_registro DESC.
+            return [e.id_estudio, ultimo];
+          } catch (_) {
+            return null; // Permiso o red: mostrar «No disponible», no «Pendiente».
+          }
+        }));
+        if (n !== act80Estado.secuencia || tokenConsultado !== R2.token) return;
+        for (const entrada of aprobaciones) {
+          if (entrada) act80Estado.cecPorEstudio.set(entrada[0], entrada[1]);
+        }
+      }
     } catch (error) {
       if (n !== act80Estado.secuencia) return;
       act80Estado.error = error.mensaje || error.message || 'No se pudieron consultar los estudios.';
@@ -3163,6 +3184,18 @@
       const nombre = e.nombre || previo.n || '—';
       const estado = ESTADO[e.estado] || e.estado || '—';
       const participantes = previo.p == null ? '—' : previo.p;
+      const cecConsultado = act80Estado.cecPorEstudio.has(e.id_estudio);
+      const protocolo = act80Estado.cecPorEstudio.get(e.id_estudio);
+      const estadoCEC = cecConsultado
+        ? !protocolo ? 'Sin aprobación registrada' : (() => {
+            const vencimiento = String(protocolo.fecha_vencimiento_cec || '').slice(0, 10);
+            const hoy = new Date().toISOString().slice(0, 10);
+            const estado = protocolo.estado_cec === 'aprobado' && vencimiento && vencimiento < hoy
+              ? 'Aprobación vencida' : (protocolo.estado_cec || 'Sin estado');
+            return estado.charAt(0).toUpperCase() + estado.slice(1) +
+              (vencimiento ? ' · vence ' + vencimiento : '');
+          })()
+        : 'No disponible';
 
       const esInvestigador = S.role === 'Investigador';
       const resumen = esInvestigador
@@ -3187,7 +3220,7 @@
       return `<tr><td><code>${act80Esc(codigo)}</code></td>` +
         `<td>${act80Esc(nombre)}</td>` +
         `<td><span class="pill ${esActivo ? 'ok' : esCerrado ? 'err' : 'n'}">${act80Esc(estado)}</span></td>` +
-        `<td>${esActivo ? 'Estudio activo' : 'Pendiente de aprobación'}</td>` +
+        `<td>${act80Esc(estadoCEC)}</td>` +
         `<td>${act80Esc(participantes)}</td>${esInvestigador ? `<td>${indicadorConsentimientos}</td>` : ''}<td>` +
         (puedeEditar ? `<button class="lnk" data-act="stuEdit" data-id="${act80Esc(codigo)}">Editar</button> · ` : '') +
         `<button class="lnk" data-act="stuVer" data-id="${act80Esc(codigo)}">Ver participantes</button>` +
@@ -3210,6 +3243,7 @@
       clearTimeout(act80Estado.espera);
       ++act80Estado.secuencia;
       act80Estado.resumenesConsentimiento.clear();
+      act80Estado.cecPorEstudio.clear();
       Object.assign(act80Estado, { q: '', estado: '', soloMios: false, pagina: 1, total: 0, datos: [], modo: '', error: '', cargando: false, iniciado: false });
     }
     const html = act80C1Anterior();
