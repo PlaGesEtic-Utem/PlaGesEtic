@@ -178,6 +178,23 @@ test('Act91: HTTP real + PostgreSQL (H-01, H-18, H-20)', {
   const motivo = { id_estudio: ids.estudio,
     justificacion: 'Prueba funcional sintetica con permiso autorizado' };
 
+  await t.test('U07: resumen agregado real de consentimiento no filtra identidades', async () => {
+    const ruta = '/estudios/' + ids.estudio + '/participaciones/resumen-consentimientos';
+    const investigador = await pedir('Investigador', ruta);
+    assert.equal(investigador.estado, 200, JSON.stringify(investigador.datos));
+    assert.equal(investigador.cache, 'no-store');
+    assert.deepEqual(investigador.datos, {
+      total: 1, sin_registro: 1, otorgado: 0,
+      pendiente_reconsentir: 0, negado: 0, revocado: 0
+    });
+    const asistente = await pedir('Asistente', ruta);
+    assert.equal(asistente.estado, 200, JSON.stringify(asistente.datos));
+    const director = await pedir('Director', ruta);
+    assert.equal(director.estado, 403, JSON.stringify(director.datos));
+    assert.equal(Object.hasOwn(investigador.datos, 'id_participacion'), false);
+    assert.equal(Object.hasOwn(investigador.datos, 'correo'), false);
+  });
+
   await t.test('H-20: investigador con permiso efectivo ve carga habilitada', async () => {
     const r = await pedir('Investigador', permisos);
     assert.equal(r.estado, 200, JSON.stringify(r.datos));
