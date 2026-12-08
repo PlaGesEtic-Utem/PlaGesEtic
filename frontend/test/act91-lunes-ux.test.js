@@ -51,3 +51,24 @@ test('U19: asteriscos visibles sin duplicar marcadores ni modificar campos', () 
   assert.match(fuente, /asterisco\.setAttribute\('aria-label', 'obligatorio'\)/);
   assert.match(fuente, /etiqueta\.append\(asterisco\)/);
 });
+
+
+test('U07: listado Mis estudios muestra conteo autorizado por estudio, sin simular ceros', () => {
+  assert.match(fuente, /resumenesConsentimiento: new Map\(\)/);
+  assert.match(fuente, /resultado\.datos\.map\(async e =>/);
+  assert.match(fuente, /resumenesConsentimiento\.get\(e\.id_estudio\)/);
+  assert.match(fuente, /<th>Consentimientos<\/th>/);
+  assert.match(fuente, /No disponible<\/span>/);
+  assert.match(fuente, /Number\.isInteger\(resumen\[campo\]\)/);
+  assert.match(fuente, /tokenConsultado !== R2\.token/);
+});
+
+test('U19: Nuevo estudio marca los tres campos obligatorios del backend y explica la marca', () => {
+  assert.match(fuente, /Los campos marcados con \* son obligatorios\./);
+  for (const id of ['cc', 'cn', 'fi']) {
+    assert.ok(fuente.includes('.replace(/(<input id="' + id + '"[^>]*)(>)/,'));
+  }
+  assert.match(fuente, /if \(S\.estudioNuevo && !val\('cn'\)\)/);
+  assert.match(fuente, /if \(S\.estudioNuevo && !val\('fi'\)\)/);
+  assert.match(fuente, /asterisco\.style\.color = 'var\(--err, #B42318\)'/);
+});
