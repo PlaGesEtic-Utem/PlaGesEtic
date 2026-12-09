@@ -1406,7 +1406,7 @@ document.addEventListener('change',e=>{if(e.target&&e.target.id==='fst'){S.fstud
 /* Navegación */
 const goV22=go;
 go=function(id){
-  if((id==='d1'||id==='d3')&&!S.fstudy)id='d2';
+  if(id==='d1'&&!S.fstudy)id='d2';
   if(id==='b1d'){S._b0=true;go('b1');const a=S.alta||{};Object.keys(a).forEach(k=>{const el=document.getElementById(k);if(el)el.value=a[k]});return}
   if(id==='b5'&&!S.recons&&S.study&&!S.code)S.code=rnd('P');
   if(id==='b1'&&canOp()){
