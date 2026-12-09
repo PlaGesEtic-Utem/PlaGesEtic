@@ -205,8 +205,8 @@
 
     qrEl.innerHTML = `<div class="box">
       <h3>Activa la verificación en dos pasos</h3>
-      <p>Escanea este QR con Google Authenticator o Microsoft Authenticator.
-        Se genera desde la API real y todavía <b>no activa</b> el MFA.</p>
+      <p>Escanea este código con Google Authenticator o Microsoft Authenticator.
+        Después escribe el código de 6 dígitos que muestra la aplicación para activar la verificación en dos pasos.</p>
       <div class="img">${qr.createImgTag(6, 8)}</div>
       <p style="font-size:13px"><b>¿No puedes escanear?</b> Añade la cuenta manualmente con esta clave:</p>
       <code id="act80-mfa-clave" style="display:block;overflow-wrap:anywhere;font-size:15px;letter-spacing:.08em;user-select:all;background:#f1f3fc;padding:10px;border-radius:8px">${h(claveManual)}</code>
@@ -467,10 +467,10 @@
   // ---------- pantallas: pequeños ajustes de texto sobre el prototipo ----------
   const a1V = R.a1;
   R.a1 = () => a1V()
-    .replace(/value="test_[a-z]+@uxlab\.utem\.cl"/, `value="${R2.correo || 'test_investigador@uxlab.test'}"`)
-    .replace('<input id="pw" type="password" value="••••••••">', '<div class="rl-pw"><input id="pw" type="password" value="Plagesetic.2026" autocomplete="current-password"><button type="button" class="rl-ver" data-act="verpw" aria-pressed="false" aria-label="Mostrar contraseña">Mostrar</button></div>')
+    .replace(/<input id="u"[^>]*>/, '<input id="u" type="email" value="" autocomplete="username">')
+    .replace(/<input id="pw"[^>]*>/, '<div class="rl-pw"><input id="pw" type="password" value="" autocomplete="current-password"><button type="button" class="rl-ver" data-act="verpw" aria-pressed="false" aria-label="Mostrar contraseña">Mostrar</button></div>')
     .replace(/<label class="chk">[\s\S]*?<\/label>/, '')
-    .replace('<button class="lnk" data-act="err">Simular contraseña incorrecta</button>', '<span class="hint">Usuarios de prueba: test_[rol]@uxlab.test · clave Plagesetic.2026</span>')
+    .replace('<button class="lnk" data-act="err">Simular contraseña incorrecta</button>', '')
     .replace('Usuario o contraseña incorrectos.', S.errMsg || 'Usuario o contraseña incorrectos.');
 
   const a2V = R.a2;
@@ -1040,7 +1040,7 @@
           act74MfaEnrolamiento = false;
           goProto('a2');
         } catch (e) {
-          S.err = true; S.errMsg = e.codigo === 'MFA_PENDIENTE' ? 'Tu cuenta aún no tiene configurada la verificación en dos pasos. Contacta a Soporte.' : e.codigo === 'CREDENCIALES_INVALIDAS' ? 'Correo o contraseña incorrectos.' : e.codigo === 'DEMASIADOS_INTENTOS' ? 'Demasiados intentos. Espera un momento antes de volver a ingresar.' : e.codigo === 'SIN_RED' ? e.mensaje : 'No se pudo iniciar sesión. Intenta nuevamente más tarde.';
+          S.err = true; S.errMsg = e.codigo === 'MFA_PENDIENTE' ? 'Tu cuenta aún no tiene configurada la verificación en dos pasos. Contacta a Soporte.' : e.codigo === 'CREDENCIALES_INVALIDAS' ? 'Correo o contraseña incorrectos.' : e.codigo === 'PASSWORD_TEMPORAL_VENCIDA' ? (e.mensaje || 'Tu contraseña temporal venció: dura 48 horas. Pide al Director o a Soporte que te generen una nueva.') : e.codigo === 'DEMASIADOS_INTENTOS' ? 'Demasiados intentos. Espera un momento antes de volver a ingresar.' : e.codigo === 'SIN_RED' ? e.mensaje : 'No se pudo iniciar sesión. Intenta nuevamente más tarde.';
           render();
         }
       });
@@ -2280,14 +2280,17 @@
   const act73AsigUuidRe = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
   let act73AsigEstudio = null;
   let act73AsigMiembros = [];
+  let act73AsigResponsable = null;
 
   async function act73AsigConsultar(codigo) {
     const id = uuidDe(codigo);
     if (!id) throw new Error('Selecciona un estudio válido.');
-    const respuesta = await api(
-      'GET', '/estudios/' + encodeURIComponent(id) + '/membresias'
-    );
+    const [respuesta, estudio] = await Promise.all([
+      api('GET', '/estudios/' + encodeURIComponent(id) + '/membresias'),
+      api('GET', '/estudios/' + encodeURIComponent(id))
+    ]);
     act73AsigMiembros = lista(respuesta);
+    act73AsigResponsable = estudio?.id_responsable || null;
     act73AsigEstudio = codigo;
   }
 
@@ -2318,17 +2321,23 @@
       <h3 style="font-size:16px;margin:18px 0 8px">Integrantes actuales</h3>
       <div class="tw"><table>
         <tr><th>Nombre</th><th>Rol</th><th>Consultar</th><th>Cargar</th><th>Modificar</th><th>Descargar</th><th>Exportar</th><th>Vence</th><th>Acciones</th></tr>
-        ${act73AsigMiembros.map(m => `<tr>
+        ${act73AsigMiembros.map(m => {
+          // Sin confirmación del responsable, bloquear preventivamente la edición.
+          const esResponsable = !act73AsigResponsable ||
+            m.id_usuario === act73AsigResponsable;
+          return `<tr data-responsable="${esResponsable}">
           <td>${h(m.nombre)}<div class="hint">${h(m.correo)}</div></td>
           <td>${h(m.nombre_rol)}</td>
           <td><input type="checkbox" data-perm="puede_consultar" ${m.puede_consultar ? 'checked' : ''} disabled aria-label="Consultar"></td>
-          <td><input type="checkbox" data-perm="puede_cargar" ${m.puede_cargar ? 'checked' : ''} aria-label="Cargar"></td>
-          <td><input type="checkbox" data-perm="puede_modificar" ${m.puede_modificar ? 'checked' : ''} aria-label="Modificar"></td>
-          <td><input type="checkbox" data-perm="puede_descargar" ${m.puede_descargar ? 'checked' : ''} aria-label="Descargar"></td>
-          <td><input type="checkbox" data-perm="puede_exportar" ${m.puede_exportar ? 'checked' : ''} aria-label="Exportar"></td>
+          <td><input type="checkbox" data-perm="puede_cargar" ${m.puede_cargar ? 'checked' : ''} ${esResponsable ? 'disabled' : ''} aria-label="Cargar"></td>
+          <td><input type="checkbox" data-perm="puede_modificar" ${m.puede_modificar ? 'checked' : ''} ${esResponsable ? 'disabled' : ''} aria-label="Modificar"></td>
+          <td><input type="checkbox" data-perm="puede_descargar" ${m.puede_descargar ? 'checked' : ''} ${esResponsable ? 'disabled' : ''} aria-label="Descargar"></td>
+          <td><input type="checkbox" data-perm="puede_exportar" ${m.puede_exportar ? 'checked' : ''} ${esResponsable ? 'disabled' : ''} aria-label="Exportar"></td>
           <td>${h(m.fecha_fin ? String(m.fecha_fin).slice(0, 10) : '—')}</td>
-          <td><button type="button" class="btn s" data-act="act73GuardarPermisos" data-id="${h(m.id_membresia)}">Guardar permisos</button></td>
-        </tr>`).join('') ||
+          <td>${esResponsable
+            ? '<span class="hint">Permisos del responsable: no se editan desde aquí.</span>'
+            : `<button type="button" class="btn s" data-act="act73GuardarPermisos" data-id="${h(m.id_membresia)}">Guardar permisos</button>`}</td>
+        </tr>`; }).join('') ||
         '<tr><td colspan="9">No hay membresías vigentes visibles.</td></tr>'}
       </table></div>
 
@@ -2385,6 +2394,10 @@
     const idMembresia = boton.dataset.id;
     const idEstudio = uuidDe(act73AsigEstudio);
     const fila = boton.closest('tr');
+    if (fila?.dataset.responsable === 'true') {
+      toast('Los permisos del responsable no se modifican desde esta pantalla.', 'err');
+      return;
+    }
 
     if (!act73AsigUuidRe.test(idMembresia) || !idEstudio || !fila) {
       toast('No se pudo identificar la membresía.', 'err');
@@ -2568,6 +2581,22 @@
   let act91AuditDatos = [];
   let act91AuditTotal = 0;
   let act91AuditError = '';
+  let act91AuditNombresEquipo = new Map();
+
+  // Nombres legibles en la bitácora. Solo se usan directorios ya autorizados
+  // para el rol; sin acceso a ellos se muestra un texto neutral, no un UUID.
+  function act91AuditNombreUsuario(id) {
+    if (!id) return 'Intento sin cuenta';
+    if (id === R2.usuario?.id_usuario) return R2.usuario.nombre || 'Mi cuenta';
+    const cuenta = S.role === 'Director'
+      ? act73Usuarios.find(u => u.id_usuario === id) : null;
+    return cuenta?.nombre || act91AuditNombresEquipo.get(id) || 'Cuenta no identificada';
+  }
+  function act91AuditNombreEstudio(id) {
+    if (!id) return '—';
+    const estudio = STUDIES.find(e => e._uuid === id);
+    return estudio?.id || 'Estudio no identificado';
+  }
 
   function act91AuditFecha(valor) {
     if (!valor || Number.isNaN(Date.parse(valor))) return '—';
@@ -2607,6 +2636,21 @@
       throw new Error('La API devolvió un formato de auditoría inesperado.');
     }
 
+    // Para Investigador, los nombres de miembros se consultan solo en estudios
+    // visibles y autorizados por la API de membresías; no se descifran identidades.
+    act91AuditNombresEquipo.clear();
+    if (S.role === 'Investigador') {
+      const estudios = [...new Set(respuesta.datos.map(a => a.id_estudio).filter(Boolean))];
+      await Promise.all(estudios.map(async id => {
+        try {
+          const miembros = lista(await api('GET',
+            '/estudios/' + encodeURIComponent(id) + '/membresias'));
+          for (const m of miembros) {
+            if (m.id_usuario && m.nombre) act91AuditNombresEquipo.set(m.id_usuario, m.nombre);
+          }
+        } catch (_) { /* Sin permiso de membresía: nombre no disponible. */ }
+      }));
+    }
     act91AuditDatos = respuesta.datos;
     act91AuditTotal = respuesta.paginacion.total;
     act91AuditError = '';
@@ -2671,21 +2715,32 @@
           </div>
 
           <div class="fld">
-            <label for="act91AuditUsuario">Usuario (identificador UUID)</label>
-            <input id="act91AuditUsuario" type="text"
-              autocomplete="off"
-              placeholder="Ej.: 123e4567-e89b-12d3-a456-426614174000"
-              value="${h(act91AuditFiltros.id_usuario)}">
-            <div class="hint">Ingresa el identificador de la cuenta.
-              Esta versión de la API no permite filtrar por correo.</div>
+            <label for="act91AuditUsuario">Usuario</label>
+            <select id="act91AuditUsuario">
+              <option value="">Todos los usuarios</option>
+              ${(S.role === 'Director'
+                ? act73Usuarios : R2.usuario?.id_usuario ? [{
+                    id_usuario: R2.usuario.id_usuario,
+                    nombre: R2.usuario.nombre || 'Mi cuenta',
+                    correo: R2.usuario.correo || ''
+                  }] : [])
+                .map(u => `<option value="${h(u.id_usuario)}"
+                    ${act91AuditFiltros.id_usuario === u.id_usuario ? 'selected' : ''}>
+                    ${h(u.nombre || u.correo || 'Cuenta')}
+                  </option>`).join('')}
+            </select>
           </div>
 
           <div class="fld">
-            <label for="act91AuditEstudio">Estudio (UUID, opcional)</label>
-            <input id="act91AuditEstudio" type="text"
-              autocomplete="off"
-              placeholder="Identificador UUID del estudio"
-              value="${h(act91AuditFiltros.id_estudio)}">
+            <label for="act91AuditEstudio">Estudio</label>
+            <select id="act91AuditEstudio">
+              <option value="">Todos los estudios</option>
+              ${STUDIES.filter(e => e._uuid).map(e => `
+                <option value="${h(e._uuid)}"
+                  ${act91AuditFiltros.id_estudio === e._uuid ? 'selected' : ''}>
+                  ${h(e.id)} · ${h(e.n)}
+                </option>`).join('')}
+            </select>
           </div>
 
           <div class="fld">
@@ -2738,10 +2793,10 @@
           <tbody>
             ${act91AuditDatos.map(a => `<tr>
               <td>${h(act91AuditFecha(a.fecha_hora))}</td>
-              <td><code>${h(a.id_usuario || '—')}</code></td>
+              <td>${h(act91AuditNombreUsuario(a.id_usuario))}</td>
               <td>${h(a.accion || '—')}</td>
               <td>${h(a.entidad || '—')}</td>
-              <td><code>${h(a.id_estudio || '—')}</code></td>
+              <td>${h(act91AuditNombreEstudio(a.id_estudio))}</td>
               <td>${h(a.resultado === 'exito' ? 'Correcto'
                 : a.resultado === 'error' ? 'Error'
                 : a.resultado || '—')}</td>
@@ -2795,6 +2850,10 @@
   }
 
   async function act91AuditAbrir() {
+    if (S.role === 'Director') {
+      try { await act73CargarUsuarios(); }
+      catch (_) { act73Usuarios = []; } // No inventar identidades si falla el directorio.
+    }
     act91AuditDatos = [];
     act91AuditTotal = 0;
     act91AuditError = '';
@@ -2966,6 +3025,12 @@
     if (accion === 'act91AuditLimpiar') {
       act91AuditFiltros = act91AuditFiltrosVacios();
       act91AuditDesplazamiento = 0;
+      // Limpiar los seis controles antes de volver a solicitar el listado.
+      for (const id of ['act91AuditAccion', 'act91AuditResultado',
+        'act91AuditUsuario', 'act91AuditEstudio', 'act91AuditDesde', 'act91AuditHasta']) {
+        const campo = document.getElementById(id);
+        if (campo) campo.value = '';
+      }
       conEspera(act91AuditAbrir);
       return;
     }
@@ -3014,6 +3079,7 @@
     pagina: 1, limite: 20, total: 0, datos: [],
     modo: '', error: '', cargando: false, iniciado: false,
     resumenesConsentimiento: new Map(),
+    cecPorEstudio: new Map(),
     secuencia: 0, espera: null
   };
   let act80SesionAnterior = R2.token;
@@ -3040,6 +3106,7 @@
     const n = ++act80Estado.secuencia;
     const tokenConsultado = R2.token;
     act80Estado.resumenesConsentimiento.clear();
+    act80Estado.cecPorEstudio.clear();
     act80Estado.cargando = true;
     act80Estado.error = '';
     try {
@@ -3088,6 +3155,25 @@
           if (entrada) act80Estado.resumenesConsentimiento.set(entrada[0], entrada[1]);
         }
       }
+
+      // Estado CEC real: nunca inferirlo de si el estudio está activo.
+      if (['Investigador', 'Director'].includes(S.role)) {
+        const aprobaciones = await Promise.all(resultado.datos.map(async e => {
+          if (!e.id_estudio) return null;
+          try {
+            const protocolos = lista(await api('GET',
+              '/estudios/' + encodeURIComponent(e.id_estudio) + '/protocolos'));
+            const ultimo = protocolos[0] || null; // API ordena por fecha_registro DESC.
+            return [e.id_estudio, ultimo];
+          } catch (_) {
+            return null; // Permiso o red: mostrar «No disponible», no «Pendiente».
+          }
+        }));
+        if (n !== act80Estado.secuencia || tokenConsultado !== R2.token) return;
+        for (const entrada of aprobaciones) {
+          if (entrada) act80Estado.cecPorEstudio.set(entrada[0], entrada[1]);
+        }
+      }
     } catch (error) {
       if (n !== act80Estado.secuencia) return;
       act80Estado.error = error.mensaje || error.message || 'No se pudieron consultar los estudios.';
@@ -3117,6 +3203,20 @@
       const nombre = e.nombre || previo.n || '—';
       const estado = ESTADO[e.estado] || e.estado || '—';
       const participantes = previo.p == null ? '—' : previo.p;
+      const cecConsultado = act80Estado.cecPorEstudio.has(e.id_estudio);
+      const protocolo = act80Estado.cecPorEstudio.get(e.id_estudio);
+      const estadoCEC = cecConsultado
+        ? !protocolo ? 'Sin aprobación registrada' : (() => {
+            const vencimiento = String(protocolo.fecha_vencimiento_cec || '').slice(0, 10);
+            const hoy = new Intl.DateTimeFormat('en-CA', {
+              timeZone: 'America/Santiago', year: 'numeric', month: '2-digit', day: '2-digit'
+            }).format(new Date());
+            const estado = protocolo.estado_cec === 'aprobado' && vencimiento && vencimiento < hoy
+              ? 'Aprobación vencida' : (protocolo.estado_cec || 'Sin estado');
+            return estado.charAt(0).toUpperCase() + estado.slice(1) +
+              (vencimiento ? ' · vence ' + vencimiento : '');
+          })()
+        : 'No disponible';
 
       const esInvestigador = S.role === 'Investigador';
       const resumen = esInvestigador
@@ -3141,7 +3241,7 @@
       return `<tr><td><code>${act80Esc(codigo)}</code></td>` +
         `<td>${act80Esc(nombre)}</td>` +
         `<td><span class="pill ${esActivo ? 'ok' : esCerrado ? 'err' : 'n'}">${act80Esc(estado)}</span></td>` +
-        `<td>${esActivo ? 'Estudio activo' : 'Pendiente de aprobación'}</td>` +
+        `<td>${act80Esc(estadoCEC)}</td>` +
         `<td>${act80Esc(participantes)}</td>${esInvestigador ? `<td>${indicadorConsentimientos}</td>` : ''}<td>` +
         (puedeEditar ? `<button class="lnk" data-act="stuEdit" data-id="${act80Esc(codigo)}">Editar</button> · ` : '') +
         `<button class="lnk" data-act="stuVer" data-id="${act80Esc(codigo)}">Ver participantes</button>` +
@@ -3164,6 +3264,7 @@
       clearTimeout(act80Estado.espera);
       ++act80Estado.secuencia;
       act80Estado.resumenesConsentimiento.clear();
+      act80Estado.cecPorEstudio.clear();
       Object.assign(act80Estado, { q: '', estado: '', soloMios: false, pagina: 1, total: 0, datos: [], modo: '', error: '', cargando: false, iniciado: false });
     }
     const html = act80C1Anterior();
@@ -3625,6 +3726,7 @@
 
         await api('POST', '/estudios/' + encodeURIComponent(uuid) + '/activar');
         await cargarEstudios();
+        await act80Consultar(); // Refresca la lista paginada, sin recargar el navegador.
         await act91CecCargar();
         toast('Estudio activado correctamente.', 'ok');
       } catch (err) {

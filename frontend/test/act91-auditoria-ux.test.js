@@ -57,11 +57,13 @@ test('U15: no acepta respuesta que no sea CSV', () => {
   assert.ok(modulo.includes('El servidor no devolvió un archivo CSV válido'));
 });
 
-test('U22: filtro de usuario utiliza ejemplo generico compatible', () => {
-  assert.ok(modulo.includes('Usuario (identificador UUID)'));
-  assert.ok(modulo.includes('123e4567-e89b-12d3-a456-426614174000'));
+test('U22: el filtro de usuario es comprensible y no pide UUID visibles', () => {
+  assert.ok(modulo.includes('label for="act91AuditUsuario">Usuario</label>'));
+  assert.ok(modulo.includes('<select id="act91AuditUsuario">'));
+  assert.ok(modulo.includes('Todos los usuarios'));
+  assert.ok(!modulo.includes('Usuario (identificador UUID)'));
+  assert.ok(!modulo.includes('123e4567-e89b-12d3-a456-426614174000'));
   assert.ok(!modulo.includes('test_'));
-  assert.ok(modulo.includes('no permite filtrar por correo'));
 });
 
 test('U23: explica los guiones en el campo Motivo', () => {
