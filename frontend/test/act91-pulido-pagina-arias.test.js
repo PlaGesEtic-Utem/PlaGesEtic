@@ -36,8 +36,12 @@ test('6. El estado CEC viene de protocolos, no de estado del estudio', () => {
   assert.match(flujo, /encodeURIComponent\(e\.id_estudio\) \+ '\/protocolos'/);
   assert.match(flujo, /<td>\$\{act80Esc\(estadoCEC\)\}<\/td>/);
 });
-test('7. Pedir datos renderiza d3 (y no la pantalla d2 de Archivos)', () => {
+test('7. Pedir datos sin estudio abre d3 y solo la carga d1 requiere preselección', () => {
   assert.match(pagina, /d3:\(\)=>\{[\s\S]*?return shell\('d3',/);
+  assert.ok(pagina.includes("if(id==='d1'&&!S.fstudy)id='d2';"),
+    'La navegación de d1 sigue pidiendo elegir estudio antes');
+  assert.ok(!pagina.includes("if((id==='d1'||id==='d3')&&!S.fstudy)id='d2';"),
+    'Pedir datos (d3) no debe redirigir a Archivos (d2)');
 });
 test('8. Archivos habla únicamente de documentos de consentimiento', () => {
   assert.match(pagina, /d2:\['Consultar versiones PDF de consentimiento y asentimiento del estudio\./);
