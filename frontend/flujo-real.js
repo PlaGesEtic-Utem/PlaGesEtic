@@ -3766,6 +3766,13 @@
       return;
     }
 
+    // QA-01: la aprobación no puede tener fecha futura (el backend también lo rechaza).
+    const hoyLocal = new Date().toLocaleDateString('sv-SE', { timeZone: 'America/Santiago' });
+    if (aprobacion > hoyLocal) {
+      toast('La fecha de aprobación del CEC no puede ser posterior a hoy.', 'err');
+      return;
+    }
+
     if (vencimiento <= aprobacion) {
       toast('El vencimiento debe ser posterior a la aprobación.', 'err');
       return;
