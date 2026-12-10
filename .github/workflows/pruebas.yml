@@ -1,12 +1,14 @@
-name: Act91 - pruebas de integracion PR77
+name: Pruebas
 
 on:
   push:
     branches:
-      - feature/act91-arias-domingo-h20-20261206
+      - develop
+      - main
   pull_request:
     branches:
       - develop
+      - main
 
 permissions:
   contents: read
@@ -47,7 +49,7 @@ jobs:
         image: postgres:16-alpine
         env:
           POSTGRES_USER: ci_owner
-          POSTGRES_PASSWORD: act91-only-temporary
+          POSTGRES_PASSWORD: solo-ci-temporal
           POSTGRES_DB: plagesetic_ci
         ports:
           - 5432:5432
@@ -59,7 +61,7 @@ jobs:
     env:
       ACT91_FUNC_PG: '1'
       CI_PG_OWNER_USER: ci_owner
-      CI_PG_OWNER_PASSWORD: act91-only-temporary
+      CI_PG_OWNER_PASSWORD: solo-ci-temporal
       DB_HOST: 127.0.0.1
       DB_PORT: '5432'
       DB_NAME: plagesetic_ci

@@ -1,93 +1,148 @@
 # plaGesEtic
 
-Plataforma de Gestión Ética de Participantes y Datos de Investigación del Observatorio UX / UXLab UTEM. El MVP reúne estudios, participantes, consentimientos y operaciones de acceso a datos con permisos y trazabilidad.
+**Plataforma de Gestión Ética de Participantes y Datos de Investigación** del Observatorio UX / UX Lab de la Universidad Tecnológica Metropolitana (UTEM).
 
-## Estado y alcance
+plaGesEtic reemplaza las planillas y carpetas con que el laboratorio gestionaba sus estudios. Reúne en un solo lugar los estudios, la aprobación del Comité Ético Científico (CEC), los participantes, sus consentimientos y los pedidos de datos para análisis, y protege la identidad de cada persona desde el diseño.
 
-Documentación de la actividad 92. La base de revisión es `develop`, commit `6af4733f56f325eaedd45c0186dbfcbe5a7dcf44`. La revisión del código no equivale a una instalación validada ni al cierre de todas las actividades. Los ensayos y la demostración utilizan exclusivamente datos sintéticos.
+Proyecto Empresa de la asignatura Gestión de Proyectos Informáticos (sección 302, segundo semestre de 2026). MVP entregado el 10 de diciembre de 2026.
 
-## Tecnologías implementadas
+![Inicio del Investigador](docs/img/inicio-investigador.png)
 
-| Componente | Tecnología |
+## Qué hace
+
+- **Estudios:** se crean en borrador y solo se activan con una aprobación del CEC vigente, registrada con su evidencia.
+- **Participantes:** se inscriben con RUT obligatorio y reciben un código seudónimo distinto en cada estudio (P-).
+- **Consentimientos:** cada decisión queda con la versión del documento y la evidencia firmada. Se puede reconsentir ante una versión nueva y retirarse en cualquier momento.
+- **Pedidos de datos:** el Estudiante pide, el Investigador aprueba y se descarga un ZIP sin nombres, RUT ni contactos, con códigos nuevos (E-).
+- **Acceso excepcional a la identidad:** solo el Director, o el Investigador con un permiso especial aprobado por el Director, y siempre con justificación.
+- **Registro de actividad:** cada acción queda en una bitácora encadenada con huellas, que no se puede modificar.
+
+## Seguridad y privacidad
+
+| Medida | Cómo se aplica |
 |---|---|
-| Interfaz | HTML, CSS y JavaScript; prototipo servido por Node.js |
-| API | Node.js 20 y Express |
-| Base de datos | PostgreSQL 16 |
-| Entorno local | Docker Compose para API y base de datos |
+| Separación de la identidad | La identidad vive en un esquema propio; el resto del sistema solo conoce códigos. |
+| Cifrado | Datos personales cifrados con AES-256-GCM; búsqueda por huella HMAC sin descifrar. |
+| Ingreso | Contraseña con Argon2id y verificación en dos pasos (TOTP) con códigos de recuperación. |
+| Control de acceso | Permisos por rol y por estudio (membresías con cinco permisos y fecha de término). |
+| Filtro de privacidad | Ninguna respuesta de la API incluye datos personales, salvo en las rutas autorizadas. |
+| Auditoría | Bitácora de solo inserción con cadena de huellas SHA-256. |
+| Base de datos | La API usa un usuario con permisos mínimos y no puede borrar la auditoría. |
 
-El servidor de demostración del frontend es para desarrollo y rechaza el modo de producción. Esta documentación no constituye una guía de despliegue productivo.
+## Tecnologías
+
+| Capa | Tecnología |
+|---|---|
+| Interfaz | HTML, CSS y JavaScript, sin framework |
+| API | Node.js 20 y Express 4 |
+| Base de datos | PostgreSQL 16 (4 esquemas, 22 tablas) |
+| Entorno | Docker y Docker Compose |
+| Pruebas | `node:test` y GitHub Actions |
 
 ## Roles
 
-El acceso efectivo depende del permiso de rol, la membresía en el estudio y, cuando corresponde, una autorización especial. Tener un rol no da acceso automático a todos los estudios.
-
-| Rol | Función general |
+| Rol | Qué hace |
 |---|---|
-| Director | Supervisión y operaciones de administración y autorización según permisos. |
-| Investigador | Gestión y seguimiento de los estudios a los que tiene acceso. |
-| Asistente | Apoyo en los estudios según su membresía y permisos. |
-| Estudiante | Participación en tareas del estudio y solicitudes de datos autorizadas. |
-| Invitado | Consulta limitada al acceso concedido. |
-| Soporte | Apoyo técnico y gestión de acceso según permisos, sin acceso general a identidades. |
+| Director | Supervisa todos los estudios, administra cuentas, aprueba permisos especiales, cierra estudios y revisa la auditoría. |
+| Investigador | Crea sus estudios, registra el CEC, arma su equipo, inscribe participantes y aprueba pedidos de datos. |
+| Asistente | Inscribe participantes y registra consentimientos, retiros y reconsentimientos. |
+| Estudiante | Consulta sus estudios con códigos y pide datos desidentificados. |
+| Invitado | Lee la información del estudio al que fue invitado, hasta la fecha de término de su cuenta. |
+| Soporte | Crea, bloquea y recupera cuentas. No ve datos de participantes. |
 
-Consultar las rutas y controles del servidor para determinar qué operación puede realizar cada cuenta.
+## Probarlo en tu equipo
 
-## Organización
-
-| Carpeta | Contenido |
-|---|---|
-| `backend/` | API, configuración Docker, scripts SQL, utilidades y pruebas. |
-| `frontend/` | Pantallas, integración con la API y servidor local. |
-| `docs/` | Arquitectura, decisiones, guías, documentación API y evidencias. |
-
-## Primera instalación
-
-Seguir la [guía de instalación para Windows](docs/instalacion.md). Explica cómo configurar el entorno, generar claves, iniciar Docker, cargar datos sintéticos y entrar con segundo factor.
-
-Para un entorno **ya configurado**, desde la raíz:
+Requisitos: Docker Desktop en ejecución, Node.js 20 y Git. La guía completa para Windows está en [docs/instalacion.md](docs/instalacion.md).
 
 ```powershell
-Set-Location backend
+git clone https://github.com/PlaGesEtic-Utem/PlaGesEtic.git
+cd PlaGesEtic/backend
+copy .env.example .env          # luego cambia las contraseñas y claves del .env
 docker compose up -d --build
 ```
 
-En otra terminal, desde la raíz:
+Cargar los datos sintéticos y dejar listas las cuentas de prueba:
 
 ```powershell
-Set-Location frontend
+docker compose cp ./db/dev/datos_prueba.sql db:/tmp/datos_prueba.sql
+docker compose exec -T db psql -X -U plagesetic_owner -d plagesetic -v ON_ERROR_STOP=1 -f /tmp/datos_prueba.sql
+docker compose exec api node scripts/usuarios-prueba.js
+```
+
+En otra terminal, desde la raíz del proyecto:
+
+```powershell
+cd frontend
 node demo-flujo.js
 ```
 
-Abrir `http://localhost:8080`. La API escucha en `http://localhost:3000`; comprobar su conexión a PostgreSQL en `/salud`. No abrir el HTML directamente.
+Abrir <http://localhost:8080>. La API responde en <http://localhost:3000/salud>.
 
-## Documentación
+### Cuentas de prueba
 
-- [Backend: configuración y mantenimiento](backend/README.md).
-- [Frontend: pantallas e integración](frontend/README.md).
-- [Índice de documentación](docs/README.md).
-- [Índice de decisiones ADR](docs/decisiones/README.md).
-- [Arquitectura](docs/arquitectura/README.md).
-- [Manual disponible: aprobación CEC y pedidos de datos](docs/manual-usuario/act93-cec-pedidos.md). Es una parte del manual de la actividad 93, no el manual completo.
+Todas usan la contraseña `Plagesetic.2026`. El código de 6 dígitos se obtiene con:
 
-El Catálogo v4.0 y los ADR actualizados se preparan en `docs/act92-documentacion`. Revisar su integración y vigencia antes de utilizarlos como documentación final.
+```powershell
+docker compose exec api node scripts/codigo-totp.js test_investigador@uxlab.test
+```
+
+| Rol | Correo |
+|---|---|
+| Director | `test_director@uxlab.test` |
+| Investigador | `test_investigador@uxlab.test` |
+| Asistente | `test_asistente@uxlab.test` |
+| Estudiante | `test_estudiante@uxlab.test` |
+| Invitado | `test_invitado@uxlab.test` |
+| Soporte | `test_soporte@uxlab.test` |
+
+Estas cuentas y datos son ficticios y sirven solo en un entorno local. Nunca uses datos reales para probar.
 
 ## Pruebas
 
-Desde la raíz, para el frontend:
-
 ```powershell
+npm ci --prefix backend
+npm test --prefix backend
 node --test frontend/test/*.test.js
 ```
 
-Para el backend, consultar su README. Los resultados deben registrar el commit probado, el entorno y las evidencias; no se deduce la aprobación por la sola existencia de pruebas.
+GitHub Actions ejecuta las pruebas en cada push y Pull Request hacia `develop` y `main`, incluidas las pruebas de integración con una base PostgreSQL real.
 
-## Privacidad y configuración
+## Documentación
 
-No subir `.env`, claves generadas, tokens, secretos MFA ni códigos de recuperación. Las cuentas `@uxlab.test` y sus credenciales son exclusivamente de desarrollo. No introducir datos personales reales en la demostración.
+| Documento | Para quién |
+|---|---|
+| [Informe Final](docs/entrega/Informe_Final_plaGesEtic.pdf) | Contexto, gestión del proyecto, costos, resultados y recomendaciones. |
+| [Informe Técnico](docs/entrega/Informe_Tecnico_plaGesEtic.pdf) | Arquitectura, modelo de datos, endpoints, seguridad y pruebas. |
+| [Manual de Usuario](docs/entrega/Manual_Usuario_plaGesEtic.pdf) | Uso de la plataforma según cada rol. |
+| [Guía de instalación](docs/instalacion.md) | Instalación local paso a paso en Windows. |
+| [Decisiones de arquitectura (ADR)](docs/decisiones/README.md) | Por qué se eligió cada solución. |
+| [Catálogo de endpoints](docs/especificacion-tecnica/Catalogo_Endpoints_API_plaGesEtic_v4_0.md) | Rutas de la API, permisos y respuestas. |
 
-## Pendiente para cerrar la actividad 92
+## Estructura
 
-- Felipe debe instalar el sistema siguiendo únicamente la guía en un computador limpio y registrar errores y duración.
-- Catalina debe incorporar las observaciones de esa prueba.
-- El líder debe revisar documentación y Catálogo contra el código actualizado, y abrir el PR hacia `develop`.
-- Incorporar las rutas de las tandas restantes de la actividad 91 según el plan del equipo.
+| Carpeta | Contenido |
+|---|---|
+| `backend/` | API (rutas, middlewares, controladores, servicios y repositorios), scripts SQL, scripts de apoyo y pruebas. |
+| `frontend/` | Interfaz, conexión con la API y servidor local de la interfaz. |
+| `docs/` | Informes, manual, arquitectura, decisiones, catálogo de la API y evidencias de pruebas. |
+
+## Limitaciones conocidas
+
+- El módulo de archivos de investigación (audio, video y sensores) no está implementado.
+- El plazo de retención de datos y el dominio de envío del correo de acceso están pendientes de definición del UX Lab.
+- La clave de cifrado requiere custodia y rotación antes de un despliegue institucional.
+
+El detalle y las recomendaciones están en el Informe Técnico, capítulo 11.
+
+## Equipo
+
+Grupo 1 · Gestión de Proyectos Informáticos · UTEM
+
+| Integrante | Rol |
+|---|---|
+| Benjamín Barrientos | Líder del proyecto |
+| Benjamín Arias | Desarrollador |
+| Felipe Cruz | Investigador |
+| Catalina Araniz | Documentadora |
+
+Profesor: Eduardo Osorio Venegas · Cliente: Observatorio UX / UX Lab UTEM (Prof. Ronald Méndez).
