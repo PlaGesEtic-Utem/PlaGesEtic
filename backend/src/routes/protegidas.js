@@ -23,12 +23,14 @@ const { permitirEnRespuesta } =
 
 const {
   resolverEstudioDeParticipacion,
+  resolverIdentidadDeParticipacion,
 } = require('../middlewares/estudioDeParticipacion');
 const { requierePermiso } = require('../middlewares/controlAcceso');
 
 const {
   noAlmacenar,
   accesoContacto,
+  accesoDesenmascarar,
   permisoDesenmascararParticipacion,
 } = require('../middlewares/accesoIdentidad');
 
@@ -121,6 +123,18 @@ module.exports = (pool) => {
    * Si falla la auditoría, responde HTTP 503
    * sin entregar datos personales.
    */
+  // QA-05: desenmascarar desde la ficha, sin pedir el UX Lab ID. Mismas reglas que
+  // POST /identidades/:ux_lab_id/desenmascarar (Director o autorización ver_identidad vigente).
+  router.post(
+    '/participaciones/:idParticipacion/desenmascarar',
+    noAlmacenar,
+    marcarAuditoria('identidad', 'desenmascarar'),
+    resolverIdentidadDeParticipacion,
+    accesoDesenmascarar,
+    permitirEnRespuesta('ux_lab_id', 'rut', 'nombre', 'correo', 'telefono', 'fecha_nacimiento'),
+    require('../controllers/identidadesController').desenmascarar
+  );
+
   // H-18: capacidad de la ficha (sin revelar identidad ni su tipo de autorización).
   router.get(
     '/participaciones/:idParticipacion/permiso-desenmascarar',
@@ -164,6 +178,11 @@ module.exports = (pool) => {
     '/consentimientos/:idConsentimiento/eventos',
     require('./eventosConsentimiento')(pool)
   );
+
+  /**
+   * QA-05: autorizaciones «ver datos personales» (el Investigador pide, el Director resuelve).
+   */
+  router.use('/autorizaciones', require('./autorizaciones')());
 
   /**
    * Consulta y exportación de auditoría.

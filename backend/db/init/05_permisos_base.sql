@@ -44,7 +44,6 @@ FROM (VALUES
   ('Soporte','usuario','crear','global'),
   ('Soporte','usuario','leer','global'),
   ('Soporte','usuario','actualizar','global'),           -- bloquear, contraseña temporal, reiniciar MFA
-  ('Soporte','autorizacion','crear','global'),           -- solicitar
   ('Soporte','registro_datos','crear','estudio'),        -- solo con autorización aprobada y vigente
 
   -- ---------- Investigador: sus estudios ----------
@@ -80,6 +79,7 @@ FROM (VALUES
   ('Investigador','exportacion','leer','estudio'),
   ('Investigador','exportacion','descargar','estudio'),
   ('Investigador','exportacion','aprobar','estudio'),    -- las del Estudiante
+  ('Investigador','autorizacion','crear','global'),     -- QA-05: pide «ver datos personales» de sus participantes
   ('Investigador','autorizacion','leer','estudio'),
   ('Investigador','autorizacion','aprobar','estudio'),   -- de sus estudios, salvo ver_identidad
 
@@ -102,7 +102,6 @@ FROM (VALUES
   ('Asistente','registro_datos','leer','estudio'),
   ('Asistente','registro_datos','actualizar','estudio'),
   ('Asistente','registro_datos','descargar','estudio'),
-  ('Asistente','autorizacion','crear','global'),
 
   -- ---------- Estudiante: datos sin nombres de sus estudios ----------
   ('Estudiante','estudio','leer','estudio'),
@@ -113,7 +112,6 @@ FROM (VALUES
   ('Estudiante','exportacion','crear','estudio'),        -- queda «solicitada» hasta que la apruebe el Investigador
   ('Estudiante','exportacion','leer','estudio'),
   ('Estudiante','exportacion','descargar','estudio'),
-  ('Estudiante','autorizacion','crear','global'),
 
   -- ---------- Invitado: solo lectura, con fecha de término ----------
   ('Invitado','estudio','leer','estudio'),
