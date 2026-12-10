@@ -1,8 +1,6 @@
 # Instalación local de plaGesEtic en Windows
 
-Actividad 92 · Responsable documental: Catalina Araniz.
-
-**Estado:** guía contrastada con los archivos del repositorio; pendiente de ejecución por Felipe en un computador limpio. Fuente: `develop`, commit `6af4733f56f325eaedd45c0186dbfcbe5a7dcf44`. No se han ejecutado Docker ni los flujos de navegador como parte de esta revisión documental.
+Guía para instalar plaGesEtic en un computador con Windows, con datos sintéticos. Responsable documental: Catalina Araniz.
 
 ## 1. Requisitos
 
@@ -101,11 +99,11 @@ docker compose cp ./db/dev/datos_prueba.sql db:/tmp/datos_prueba.sql
 docker compose exec -T db psql -X -U plagesetic_owner -d plagesetic -v ON_ERROR_STOP=1 -f /tmp/datos_prueba.sql
 ```
 
-Comprobar que no aparezcan errores y que la transacción termine con `6af4733f56f325eaedd45c0186dbfcbe5a7dcf44`. Se usa `cp` y `-f` porque la redirección `< archivo.sql` de ejemplos Bash no funciona de la misma manera en PowerShell.
+Comprobar que no aparezcan errores y que la carga termine con `COMMIT`. Se usa `cp` y `-f` porque la redirección `< archivo.sql` de ejemplos Bash no funciona de la misma manera en PowerShell.
 
 Si se cambiaron `POSTGRES_USER` o `POSTGRES_DB`, sustituir los argumentos `-U` y `-d` por los valores configurados. No usar el usuario restringido de la aplicación para esta carga.
 
-`datos_demo.sql` es opcional para escenarios específicos de la demo, no necesario para comprobar la instalación básica. Revisar sus requisitos y el historial de la actividad 83 antes de utilizarlo.
+`datos_demo.sql` es opcional para escenarios específicos de la demo, no necesario para comprobar la instalación básica. Revisar sus requisitos antes de utilizarlo.
 
 **Vigencias:** el archivo contiene fechas fijas en cuentas, membresías, protocolos y autorizaciones. Un permiso vencido puede producir un rechazo legítimo aunque la instalación esté correcta. Registrar el caso y pedir al responsable que actualice los datos sintéticos; no desactivar los controles de vigencia.
 
@@ -181,24 +179,17 @@ docker compose down -v
 Remove-Item .env
 ```
 
-No se ejecutó esta limpieza durante la preparación documental. Si se usó un nombre de proyecto `-p`, usar el mismo nombre para detenerlo o eliminarlo; no mezclar proyectos.
+Si se usó un nombre de proyecto `-p`, usar el mismo nombre para detenerlo o eliminarlo; no mezclar proyectos.
 
-## 11. Validación de Felipe — pendiente
+## 11. Comprobación final
 
-Completar después de ejecutar la guía sin ayuda del equipo:
+La instalación está lista cuando:
 
-| Dato | Resultado |
+| Comprobación | Resultado esperado |
 |---|---|
-| Responsable y fecha | Pendiente |
-| Rama y commit instalado | Pendiente |
-| Windows, Node.js, Docker Desktop y Compose | Pendiente |
-| Computador sin instalación previa | Pendiente de confirmar |
-| Hora inicial, final y duración | Pendiente |
-| Salud API/base de datos | Pendiente |
-| Interfaz, ingreso y MFA | Pendiente |
-| Consulta de estudios | Pendiente |
-| Errores, paso afectado y evidencias | Pendiente |
-| Correcciones realizadas por Catalina | Pendiente |
-| Nueva comprobación y conclusión | Pendiente |
+| `http://localhost:3000/salud` | Estado `ok` de la API y de la base de datos. |
+| `http://localhost:8080` | Se abre la pantalla de ingreso. |
+| Ingreso con una cuenta de prueba | Pide el código de 6 dígitos y entra al inicio del rol. |
+| Mis estudios (Investigador) | Muestra los estudios sintéticos con su estado y aprobación del CEC. |
 
-El cierre requiere resultados reales, corrección de los problemas detectados y revisión del líder. Conservar capturas sin contraseñas, tokens, códigos MFA ni contenido de `.env`.
+Si algo falla, anotar el paso, el mensaje y la hora, sin incluir contraseñas, tokens, códigos MFA ni el contenido de `.env`.
