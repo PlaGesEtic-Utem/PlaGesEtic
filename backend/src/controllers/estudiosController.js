@@ -29,4 +29,12 @@ const activar = envolver(async (req, res) => {
   res.json(await servicio.activar(req.params.idEstudio));
 });
 
-module.exports = { crear, listar, obtener, actualizar, activar };
+// Solo el Director cierra un estudio (Catálogo API: POST /estudios/{id}/cerrar).
+const cerrar = envolver(async (req, res) => {
+  const motivo = req.body && req.body.motivo;
+  req.auditoria.id_registro_afectado = req.params.idEstudio;
+  req.auditoria.justificacion = typeof motivo === 'string' ? motivo.trim().slice(0, 500) : null;
+  res.json(await servicio.cerrar(req.params.idEstudio, motivo, req.usuario));
+});
+
+module.exports = { crear, listar, obtener, actualizar, activar, cerrar };

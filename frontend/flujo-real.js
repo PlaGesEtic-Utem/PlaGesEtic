@@ -3758,6 +3758,39 @@
     });
   }, true);
 
+  // Cerrar estudio (Director): antes solo cambiaba la lista en pantalla; ahora lo guarda la API.
+  document.addEventListener('click', e => {
+    const boton = e.target.closest('[data-act="closeOk"]');
+    if (!boton) return;
+
+    e.preventDefault();
+    e.stopImmediatePropagation();
+
+    if (ocupado) return;
+    const motivo = (document.getElementById('cm')?.value || '').trim();
+    let cerrado = false;
+    conEspera(async () => {
+      try {
+        if (motivo.length < 10) throw new Error('Escribe el motivo del cierre (al menos 10 caracteres).');
+        const uuid = uuidDe(S.closeId);
+        if (!uuid) throw new Error('Estudio no encontrado.');
+        if (!confirm('¿Confirmas que deseas cerrar el estudio ' + S.closeId + '? No se podrá volver a abrir.')) return;
+
+        await api('POST', '/estudios/' + encodeURIComponent(uuid) + '/cerrar', { motivo });
+        await cargarEstudios();
+        await act80Consultar(); // Refresca la lista paginada, como en Activar.
+        cerrado = true;
+      } catch (err) {
+        toast(err.mensaje || err.message || 'No se pudo cerrar el estudio.', 'err');
+      }
+    }).then(() => {
+      // go('c1') también usa conEspera: se llama cuando la espera anterior ya terminó.
+      if (!cerrado) return;
+      go('c1');
+      toast('Estudio cerrado correctamente.', 'ok');
+    });
+  }, true);
+
   document.addEventListener('submit', e => {
     if (e.target?.id !== 'act91-cec-form') return;
 
