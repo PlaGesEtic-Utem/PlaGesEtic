@@ -102,6 +102,7 @@ async function tieneProtocoloAprobadoVigente(idEstudio) {
   const { rows } = await db.query(
     `SELECT 1 FROM ethics_schema.protocolo_version
       WHERE id_estudio = $1 AND estado_cec = 'aprobado'
+        AND fecha_aprobacion_cec <= CURRENT_DATE
         AND (fecha_vencimiento_cec IS NULL OR fecha_vencimiento_cec >= CURRENT_DATE) LIMIT 1`, [idEstudio]);
   return rows.length > 0;
 }
@@ -113,8 +114,18 @@ async function cambiarEstado(idEstudio, estado) {
   return rows[0] || null;
 }
 
+/** Cierra solo si sigue activo: dos cierres simultáneos no pueden pasar los dos. */
+async function cerrar(idEstudio) {
+  const { rows } = await db.query(
+    `UPDATE research_schema.estudio e SET estado = 'cerrado', fecha_cierre = now()
+      WHERE e.id_estudio = $1 AND e.estado = 'activo'
+      RETURNING ${COLUMNAS.replace(/e\./g, '')}`,
+    [idEstudio]);
+  return rows[0] || null;
+}
+
 module.exports = {
   rolVeTodosLosEstudios, listarTodos, listarPorMembresia, obtener,
-  crearConMembresia, actualizar, tieneProtocoloAprobadoVigente, cambiarEstado,
+  crearConMembresia, actualizar, tieneProtocoloAprobadoVigente, cambiarEstado, cerrar,
   buscar
 };

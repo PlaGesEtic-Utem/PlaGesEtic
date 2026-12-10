@@ -203,9 +203,20 @@ function validarFiltros(query = {}) {
   return filtros;
 }
 
+/**
+ * D16: agrega a los filtros el alcance que dejó permisoAuditoria.
+ * Con alcance 'estudio' se limita a los estudios donde el usuario es responsable;
+ * el filtro no viene de la query, así que no se puede saltar desde la URL.
+ */
+function filtrosConAlcance(req) {
+  const filtros = validarFiltros(req.query);
+  const idResponsable = (req.acceso && req.acceso.id_responsable) || null;
+  return { ...filtros, id_responsable: idResponsable };
+}
+
 async function listar(req, res, next) {
   try {
-    const filtros = validarFiltros(req.query);
+    const filtros = filtrosConAlcance(req);
 
     const { filas, total } =
       await auditoriaRepository.consultar(filtros);
@@ -226,5 +237,6 @@ async function listar(req, res, next) {
 module.exports = {
   listar,
   validarFiltros,
+  filtrosConAlcance,
   ACCIONES,
 };

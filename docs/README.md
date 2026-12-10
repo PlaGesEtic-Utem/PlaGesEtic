@@ -4,6 +4,12 @@ Este directorio centraliza la documentación técnica del proyecto plaGesEtic.
 
 ## Estructura de documentación
 
+### Entrega final
+
+Informe Final, Informe Técnico y Manual de Usuario en PDF.
+
+[`entrega/`](./entrega/)
+
 ### Arquitectura
 
 Contiene la documentación relacionada con la arquitectura general del MVP.
@@ -36,4 +42,4 @@ Contiene las definiciones de los principales conceptos utilizados en el proyecto
 
 ---
 
-> Esta documentación se encuentra en desarrollo y será actualizada conforme avance el diseño del MVP.
+> Versión final de la documentación del MVP, entregada el 10 de diciembre de 2026.

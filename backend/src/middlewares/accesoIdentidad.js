@@ -385,7 +385,38 @@ async function accesoDesenmascarar(req, res, next) {
   }
 }
 
+/**
+ * H-18: capacidad de desenmascarar para una ficha consultable.
+ * Responde únicamente un booleano; jamás devuelve identificadores o datos personales.
+ * La autorización se verifica de nuevo en el POST de desenmascaramiento.
+ */
+async function permisoDesenmascararParticipacion(req, res, next) {
+  try {
+    const { idParticipacion, idEstudio } = req.params;
+    const { rows } = await db.query(
+      `SELECT v.id_identidad
+         FROM research_schema.participacion p
+         JOIN identity_schema.vinculo_identidad v ON v.id_participante = p.id_participante
+         JOIN identity_schema.identidad i ON i.id_identidad = v.id_identidad
+        WHERE p.id_participacion = $1 AND p.id_estudio = $2
+          AND i.fecha_revocacion IS NULL AND i.fecha_eliminacion IS NULL
+        LIMIT 1`,
+      [idParticipacion, idEstudio]
+    );
+    const identidad = rows[0];
+    const permitido = Boolean(identidad && (
+      req.usuario.nombre_rol === 'Director' ||
+      await buscarAutorizacionIdentidad(req.usuario.id_usuario, idEstudio, identidad.id_identidad)
+    ));
+    res.set('Cache-Control', 'no-store');
+    return res.json({ permitido });
+  } catch (err) {
+    return next(err);
+  }
+}
+
 module.exports = {
+  permisoDesenmascararParticipacion,
   noAlmacenar,
   accesoContacto,
   accesoDesenmascarar,

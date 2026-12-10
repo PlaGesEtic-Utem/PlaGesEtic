@@ -36,6 +36,17 @@ async function buscarPorUsuario(idUsuario, idEstudio) {
   return rows[0] || null;
 }
 
+async function usuarioParaMembresiaPorCorreo(correo) {
+  // Búsqueda exacta por correo, sin exponer el directorio completo de cuentas.
+  const { rows } = await db.query(
+    `SELECT u.id_usuario, u.activo, u.fecha_expiracion, r.nombre_rol
+       FROM security_schema.usuario u
+       JOIN security_schema.rol r ON r.id_rol = u.id_rol
+      WHERE lower(u.correo) = lower($1)
+      LIMIT 1`, [correo]);
+  return rows[0] || null;
+}
+
 async function usuarioParaMembresia(idUsuario) {
   const { rows } = await db.query(
     `SELECT u.id_usuario, u.activo, u.fecha_expiracion, r.nombre_rol
@@ -70,10 +81,20 @@ async function guardar(idEstudio, idUsuario, p, idOtorgante, fechaFin, idExisten
   return rows[0].id_membresia;
 }
 
+/** H-21: cambia solo los cinco permisos de una membresía; las fechas quedan como estaban. */
+async function actualizarPermisos(idMembresia, p, idOtorgante) {
+  await db.query(
+    `UPDATE security_schema.membresia_estudio
+        SET puede_consultar = $1, puede_cargar = $2, puede_modificar = $3, puede_descargar = $4, puede_exportar = $5,
+            id_otorgante = $6
+      WHERE id_membresia = $7`,
+    [p.puede_consultar, p.puede_cargar, p.puede_modificar, p.puede_descargar, p.puede_exportar, idOtorgante, idMembresia]);
+}
+
 async function revocar(idMembresia) {
   await db.query(
     `UPDATE security_schema.membresia_estudio SET fecha_fin = CURRENT_DATE - 1
       WHERE id_membresia = $1 AND (fecha_fin IS NULL OR fecha_fin >= CURRENT_DATE)`, [idMembresia]);
 }
 
-module.exports = { listar, obtener, buscarPorUsuario, usuarioParaMembresia, responsableDelEstudio, guardar, revocar };
+module.exports = { listar, obtener, buscarPorUsuario, usuarioParaMembresia, usuarioParaMembresiaPorCorreo, responsableDelEstudio, guardar, revocar, actualizarPermisos };

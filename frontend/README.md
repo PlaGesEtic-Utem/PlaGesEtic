@@ -1,6 +1,6 @@
 # Interfaz de plaGesEtic
 
-Prototipo navegable conectado a la API real. Solo para desarrollo.
+Interfaz web de plaGesEtic, conectada a la API. El servidor incluido (`demo-flujo.js`) es para desarrollo y demostración.
 
 ## Archivos
 
@@ -50,39 +50,13 @@ Abrir `prototipo.html` directamente no carga la integración con la API. Utiliza
 
 El servidor reenvía `/api` al backend. El indicador comprueba la disponibilidad al iniciar; no realiza monitoreo continuo. El servidor de demostración rechaza `NODE_ENV=production`.
 
-## Qué pantallas usan la API
+## Pantallas
 
-| Pantalla | Estado |
-|---|---|
-| Ingreso, panel, mis estudios, participantes, alta de participante | Conectadas |
-| Alta B4, ficha, retiro, reconsentimiento, contacto y desenmascarar | Conectadas; validar con API y BD de desarrollo |
-| Sesiones, archivos, exportación, administración | Pendientes |
-## Actividad 58 · jueves 29/10
+Todas las pantallas principales están conectadas a la API: ingreso con segundo factor, inicio por rol, estudios, aprobación del CEC y activación, equipo del estudio, registro de participantes y consentimientos, ficha del participante (retiro, reconsentimiento, contacto y desenmascaramiento), documentos de consentimiento, pedidos de datos, permisos especiales, usuarios y roles, y registro de actividad.
 
-Desde una ficha de consentimiento hay botones para **Registrar retiro**, **Reconsentir (nueva versión)**, **Datos de contacto** y **Desenmascarar (acceso excepcional)**.
+La interfaz no reemplaza los controles del servidor: cada permiso, vigencia y regla de privacidad se valida en la API. Los motivos y justificaciones advierten no incluir nombres ni RUT, y los datos sensibles se borran de la pantalla al salir, sin guardarse en el navegador (ADR-002, D21).
 
-- **Retiro**: sobre consentimiento otorgado o pendiente de nueva versión; puede llevar evidencia opcional. Usa `POST /consentimientos/:id/eventos`; actualiza ficha y lista C3.
-- **Reconsentimiento**: requiere una versión vigente distinta de la ya registrada y evidencia firmada PDF/JPEG/PNG (máx. 10 MB). Una identidad retirada no se reconsiente.
-- **Contacto**: requiere motivo (`coordinar_sesion`, `retiro`, `otro` con detalle). Solo expone seudónimo, nombre, correo y teléfono cuando la API autoriza.
-- **Desenmascaramiento**: requiere UX Lab ID, estudio y justificación de mínimo 20 caracteres; solo se concede con autorización real del backend.
-- **D21**: los campos de motivo/justificación avisan no incluir nombres ni RUT; los datos sensibles se eliminan al salir, sin persistir en storage.
-- **Backend**: se incorpora `GET /participaciones/:idParticipacion/consentimientos/identificador` para recuperar únicamente el UUID opaco del consentimiento, usando el mismo control de acceso de lectura de la ficha.
-
-Pruebas desde la raíz del repositorio: `node --test frontend/test/*.test.js`. También ejecutar `npm test` dentro de `backend/`.
-
-**Solo para desarrollo**: los códigos QR, usuarios y documentos de prueba no deben usarse con datos reales.
-
-## Actividad 73 · Textos y mensajes
-
-Referencia de revisión: rama `develop`, commit `b8fef3ebd83828d2c1b87e18c753a403ad28c188`.
-
-- El ingreso distingue credenciales incorrectas, MFA pendiente, exceso de intentos y fallos de conexión o servicio.
-- Las confirmaciones de retiro y reconsentimiento describen la acción realizada.
-- La salida de la interfaz no asegura que el servidor haya invalidado el token: la solicitud de cierre no comprueba su respuesta. Esta limitación requiere revisión funcional.
-- El estado de una cuenta se muestra como «Activa», sin confundirlo con una conexión en curso.
-- Las pantallas pendientes de integración conservan comportamientos de prototipo; sus mensajes no acreditan operaciones reales del backend.
-
-### Verificación
+## Pruebas
 
 Desde la raíz del repositorio:
 
@@ -91,12 +65,4 @@ node --test frontend/test/*.test.js
 node --check frontend/flujo-real.js
 ```
 
-Además, verificar en el entorno de desarrollo: ingreso válido, contraseña incorrecta, servidor no disponible, segundo factor, retiro y reconsentimiento. Las pruebas de módulos no sustituyen estas comprobaciones en navegador con API y base de datos.
-
-### Pendientes de la actividad
-
-- Validar los mensajes en navegador con el equipo y registrar evidencias.
-- Completar y comprobar los flujos que aún usan datos de ejemplo.
-- Agregar usuarios y membresías al catálogo de endpoints, contrastando rutas, permisos y respuestas con el backend (tarea del martes 10).
-
-Esta actualización cubre textos y README; no declara cerrada toda la Actividad 73.
+**Solo para desarrollo:** los códigos QR, usuarios y documentos de prueba no deben usarse con datos reales.

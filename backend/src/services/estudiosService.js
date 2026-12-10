@@ -148,10 +148,26 @@ async function activar(idEstudio) {
   return repo.cambiarEstado(idEstudio, 'activo');
 }
 
+async function cerrar(idEstudio, motivo, usuario) {
+  if (!usuario || usuario.nombre_rol !== 'Director') {
+    throw errores.sinPermiso('Solo el Director puede cerrar un estudio.');
+  }
+  const m = typeof motivo === 'string' ? motivo.trim() : '';
+  if (m.length < 10 || m.length > 500) {
+    throw errores.solicitudInvalida('Escribe el motivo del cierre (entre 10 y 500 caracteres).');
+  }
+  const e = await obtener(idEstudio);
+  if (e.estado === 'cerrado') throw conflicto('ESTUDIO_CERRADO', 'El estudio ya está cerrado.');
+  if (e.estado !== 'activo') throw conflicto('ESTUDIO_NO_ACTIVO', 'Solo se puede cerrar un estudio activo.');
+  const cerrado = await repo.cerrar(idEstudio);
+  if (!cerrado) throw conflicto('ESTUDIO_CERRADO', 'El estudio ya está cerrado.');
+  return cerrado;
+}
+
 /** pg devuelve DATE como objeto Date; para comparar con las fechas del body se pasan a AAAA-MM-DD. */
 function normalizarFechas(e) {
   const f = (d) => (d instanceof Date ? d.toISOString().slice(0, 10) : d);
   return { fecha_inicio: f(e.fecha_inicio), fecha_fin: f(e.fecha_fin), retencion_hasta: f(e.retencion_hasta) };
 }
 
-module.exports = { crear, listar, obtener, actualizar, activar, ESTADOS, EDITABLES };
+module.exports = { crear, listar, obtener, actualizar, activar, cerrar, ESTADOS, EDITABLES };

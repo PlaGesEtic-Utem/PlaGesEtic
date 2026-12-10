@@ -3,26 +3,27 @@
 
 const { Router } = require('express');
 const { marcarAuditoria } = require('../middlewares/auditoria');
-const { requierePermiso } = require('../middlewares/controlAcceso');
+const { permisoAuditoria } = require('../middlewares/alcanceAuditoria');
 const { ErrorApi } = require('../utils/errores');
 const controlador = require('../controllers/auditoriaController');
 const controladorExportar = require('../controllers/auditoriaExportarController');
 
 const router = Router();
 
-// Act. 57: misma autorización global de lectura que GET /auditoria.
+// Act. 57: misma autorización de lectura que GET /auditoria.
+// D16: el Director ve toda la bitácora; el Investigador, solo la de sus estudios.
 // D17: el controlador registra la auditoría 'exportar' antes de enviar el CSV.
 router.get(
   '/auditoria/exportar',
   marcarAuditoria('auditoria', 'exportar'),
-  requierePermiso({ recurso: 'auditoria', accion: 'leer' }),
+  permisoAuditoria,
   controladorExportar.exportar
 );
 
 router.get(
   '/auditoria',
   marcarAuditoria('auditoria', 'leer'),
-  requierePermiso({ recurso: 'auditoria', accion: 'leer' }),
+  permisoAuditoria,
   controlador.listar
 );
 

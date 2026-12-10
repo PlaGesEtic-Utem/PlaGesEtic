@@ -7,6 +7,7 @@ const assert = require('node:assert/strict');
 const db = require('../src/config/db');
 const repo = require('../src/repositories/consentimientosRepository');
 const participacionesRepo = require('../src/repositories/participacionesRepository');
+const estudiosRepo = require('../src/repositories/estudiosRepository');
 const almacenamiento = require('../src/utils/almacenamiento');
 const servicio = require('../src/services/consentimientosService');
 
@@ -53,6 +54,7 @@ function preparar({
     es_menor_al_enrolar: false,
   },
   estudio = 'activo',
+  cecVigente = true,
   documento = {
     id_documento: ID_DOC_VIGENTE,
     vigente: true,
@@ -114,6 +116,9 @@ function preparar({
 
   participacionesRepo.estadoEstudio =
     async () => estudio;
+
+  estudiosRepo.tieneProtocoloAprobadoVigente =
+    async () => cecVigente;
 
   participacionesRepo.representacionVigente =
     async () => representacionVigente;
@@ -695,4 +700,20 @@ test('H-15: registrar() no reactiva un consentimiento cuyo último evento fue re
   assert.equal(t.eventos.length, 0);
   assert.equal(t.confirmadas, 0);
   assert.equal(t.revertidas, 1);
+});
+// QA-02: con la aprobación del CEC vencida no se reconsiente, pero el retiro sigue permitido.
+test('QA-02: reconsentir con el CEC vencido responde 409 CEC_VENCIDO', async () => {
+  const t = preparar({
+    cecVigente: false,
+    ultimo: { tipo_evento: 'negar', id_documento: ID_DOC_ANTERIOR, documento_vigente: true },
+  });
+  await rechazaCon(registrar('reconsentir', { version: 'v2' }, PDF), 409, 'CEC_VENCIDO');
+  assert.equal(t.eventos.length, 0);
+});
+
+test('QA-02: retirar con el CEC vencido se permite', async () => {
+  const t = preparar({ cecVigente: false });
+  const resultado = await registrar('retirar');
+  assert.equal(resultado.participacion_estado, 'retirado');
+  assert.equal(t.confirmadas, 1);
 });
