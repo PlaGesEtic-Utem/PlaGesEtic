@@ -3435,7 +3435,7 @@
       }
       // U07: agregación sobre todas las participaciones del estudio, no solo
       // sobre la página de resultados. No consulta nombres ni identidades.
-      if (['Investigador', 'Asistente'].includes(S.role)) {
+      if (['Investigador', 'Asistente', 'Director'].includes(S.role)) {
         try {
           const resumen = await api('GET', '/estudios/' + encodeURIComponent(uuid) +
             '/participaciones/resumen-consentimientos');
@@ -3576,8 +3576,8 @@
   }
 
   async function act91CecAbrir(codigo) {
-    if (!R2.token || S.role !== 'Investigador') {
-      throw new Error('Solo un Investigador autorizado puede registrar aprobaciones.');
+    if (!R2.token || !['Investigador', 'Director'].includes(S.role)) {
+      throw new Error('Solo el Investigador responsable o el Director pueden registrar aprobaciones.');
     }
     if (!uuidDe(codigo)) {
       throw new Error('Selecciona un estudio válido.');
@@ -3587,10 +3587,20 @@
   }
 
   const act91CecVistaEstudios = R.c1;
-  R.c1 = () => act91CecVistaEstudios().replace(
-    /(<button class="lnk" data-act="stuEdit" data-id="([^"]+)">Editar<\/button>)/g,
-    '$1 · <button type="button" class="lnk" data-act="act91CecAbrir" data-id="$2">Aprobación CEC</button>'
-  );
+  R.c1 = () => {
+    const vista = act91CecVistaEstudios();
+    // El Director no tiene «Editar», pero también registra la aprobación del CEC y activa el estudio.
+    if (S.role === 'Director') {
+      return vista.replace(
+        /(<button class="lnk" data-act="stuVer" data-id="([^"]+)">Ver participantes<\/button>)/g,
+        '<button type="button" class="lnk" data-act="act91CecAbrir" data-id="$2">Aprobación CEC</button> · $1'
+      );
+    }
+    return vista.replace(
+      /(<button class="lnk" data-act="stuEdit" data-id="([^"]+)">Editar<\/button>)/g,
+      '$1 · <button type="button" class="lnk" data-act="act91CecAbrir" data-id="$2">Aprobación CEC</button>'
+    );
+  };
 
   const act91CecVistaEdicion = R.c2;
   R.c2 = () => act91CecVistaEdicion().replace(
@@ -4006,7 +4016,7 @@
   R.c3 = () => {
     const html = act91LunesParticipantesOriginal();
     const estudio = STUDIES.find(s => s.id === S.ceId);
-    if (!R2.token || !['Investigador', 'Asistente'].includes(S.role) ||
+    if (!R2.token || !['Investigador', 'Asistente', 'Director'].includes(S.role) ||
         !estudio || S.tab === 's') return html;
     const resumen = act91LunesResumenEstudio === S.ceId ? act91LunesResumen : null;
     const resumenHtml = resumen ?
@@ -4034,7 +4044,7 @@
     e.preventDefault();
     e.stopImmediatePropagation();
     const estudio = STUDIES.find(s => s.id === S.ceId);
-    if (!R2.token || !['Investigador', 'Asistente'].includes(S.role) ||
+    if (!R2.token || !['Investigador', 'Asistente', 'Director'].includes(S.role) ||
         !estudio || estudio.e !== 'Activo' || estudio.cecOk !== true) {
       toast('Solo puedes registrar participantes en un estudio activo y aprobado.', 'err');
       return;

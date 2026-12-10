@@ -22,6 +22,14 @@ FROM (VALUES
   ('Director','protocolo','leer','global'),
   ('Director','protocolo','actualizar','global'),        -- registrar la aprobación del CEC
   ('Director','participacion','leer','global'),          -- solo seudónimos
+  -- El Director también inscribe participantes y registra su consentimiento (decisión del líder, 10-12-2026).
+  ('Director','documento_consentimiento','leer','global'),
+  ('Director','identidad','crear','global'),
+  ('Director','representacion','crear','global'),
+  ('Director','participacion','crear','global'),
+  ('Director','participacion','actualizar','global'),
+  ('Director','consentimiento','crear','global'),
+  ('Director','consentimiento','leer','global'),
   ('Director','membresia','leer','global'),
   ('Director','identidad','leer','global'),              -- desenmascarar, siempre con justificación
   ('Director','contacto_participante','leer','global'),   -- contacto de un participante, con motivo (D8, D12)
