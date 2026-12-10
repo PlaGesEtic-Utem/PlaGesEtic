@@ -189,8 +189,10 @@ test('Act91: HTTP real + PostgreSQL (H-01, H-18, H-20)', {
     });
     const asistente = await pedir('Asistente', ruta);
     assert.equal(asistente.estado, 200, JSON.stringify(asistente.datos));
+    // Desde el 10-12-2026 el Director inscribe y registra consentimientos: ve el mismo resumen, sin identidades.
     const director = await pedir('Director', ruta);
-    assert.equal(director.estado, 403, JSON.stringify(director.datos));
+    assert.equal(director.estado, 200, JSON.stringify(director.datos));
+    assert.deepEqual(director.datos, investigador.datos);
     assert.equal(Object.hasOwn(investigador.datos, 'id_participacion'), false);
     assert.equal(Object.hasOwn(investigador.datos, 'correo'), false);
   });
@@ -279,10 +281,13 @@ test('Act91: HTTP real + PostgreSQL (H-01, H-18, H-20)', {
     assert.equal(r.estado, 400, JSON.stringify(r.datos));
   });
 
-  await t.test('H-18: Director sin permiso de consentimiento conserva acceso a capacidad', async () => {
+  await t.test('H-18: Director ve el historial de consentimiento sin identidad y conserva acceso a capacidad', async () => {
     const consentimiento = await pedir('Director',
       '/participaciones/' + ids.participacion + '/consentimientos');
-    assert.equal(consentimiento.estado, 403, JSON.stringify(consentimiento.datos));
+    assert.equal(consentimiento.estado, 200, JSON.stringify(consentimiento.datos));
+    for (const campo of ['rut', 'nombre', 'correo', 'telefono', 'ux_lab_id']) {
+      assert.equal(Object.hasOwn(consentimiento.datos, campo), false, campo);
+    }
     const capacidad = await pedir('Director', identidad);
     assert.equal(capacidad.estado, 200, JSON.stringify(capacidad.datos));
     assert.deepEqual(capacidad.datos, { permitido: true });
