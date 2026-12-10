@@ -48,6 +48,8 @@ module.exports = () => {
     requierePermiso({ recurso: 'estudio', accion: 'actualizar', permisoEstudio: 'puede_modificar' }), c.actualizar);
   r.post('/:idEstudio/activar', marcarAuditoria('estudio', 'actualizar'),
     requierePermiso({ recurso: 'estudio', accion: 'actualizar', permisoEstudio: 'puede_modificar' }), c.activar);
+  r.post('/:idEstudio/cerrar', marcarAuditoria('estudio', 'actualizar'),
+    requierePermiso({ recurso: 'estudio', accion: 'actualizar' }), c.cerrar);
 
   return r;
 };
