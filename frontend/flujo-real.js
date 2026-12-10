@@ -619,7 +619,8 @@
       ${['Investigador','Director'].includes(S.role)
         ? `<button class="btn s" data-act="act58ContactForm">Datos de contacto</button>` : ''}
       ${datos.puedeDesenmascarar === true
-        ? '<button class="btn s" data-act="act58IdentityForm">Desenmascarar (acceso excepcional)</button>' : ''}
+        ? '<button class="btn s" data-act="act58IdentityForm">Desenmascarar (acceso excepcional)</button>'
+        : S.role === 'Investigador' ? '<button class="btn s" data-act="autPedirFicha">Pedir autorización al Director</button>' : ''}
       </div></div>`);
   };
 
@@ -823,15 +824,13 @@
 
   R.act58identity = () => {
     if (!fichaActual()?.puedeDesenmascarar)
-      return shell('c1', `<div class="card"><div class="msg warn" role="alert">No existe una autorización vigente para desenmascarar esta ficha.</div>${btn('Volver', 'c6', 's')}</div>`);
+      return shell('c1', `<div class="card"><div class="msg warn" role="alert">No existe una autorización vigente para desenmascarar esta ficha.</div>
+        <div class="acts">${btn('Volver', 'c6', 's')}${S.role === 'Investigador' ? '<button class="btn p" data-act="autPedirFicha">Pedir autorización al Director</button>' : ''}</div></div>`);
     const codigoEstudio = R2.estudioParticipacion.get(S.ficha) || S.ceId;
-    const estudios = STUDIES.map(s => `<option value="${h(s.id)}" ${s.id === codigoEstudio ? 'selected' : ''}>${h(s.id)} · ${h(s.n)}</option>`).join('');
     return shell('c1', `<div class="card"><h2 class="t">Desenmascarar identidad (acceso excepcional)</h2>
     <p class="sub">Solo Director o usuario con autorización especial vigente de «ver_identidad». Toda consulta queda auditada.</p>
     ${avisoD21}
-    <div class="fld"><label for="act58UXL">UX Lab ID de la identidad *</label>
-      <input id="act58UXL" placeholder="UXL-XXXXXXXX" autocomplete="off" autocapitalize="characters"></div>
-    <div class="fld"><label for="act58Estudio">Estudio al que pertenece *</label><select id="act58Estudio">${estudios}</select></div>
+    <div class="msg info">Participante <b>${h(S.ficha)}</b> · estudio <b>${h(codigoEstudio)}</b>.</div>
     <div class="fld"><label for="act58Justificacion">Justificación (mínimo 20 caracteres) *</label>
       <textarea id="act58Justificacion" rows="4" placeholder="Indica el propósito autorizado, sin nombres ni RUT"></textarea></div>
     <div class="acts">${btn('Cancelar', fichaActual() ? 'c6' : 'a3','s')}
@@ -841,13 +840,12 @@
   async function consultarIdentidad() {
     if (!fichaActual()?.puedeDesenmascarar)
       throw new Error('No tienes una autorización vigente para esta consulta.');
-    const ux = val('act58UXL').toUpperCase();
-    const uuid = uuidDe(val('act58Estudio'));
-    if (!uuid) throw new Error('Selecciona un estudio válido.');
+    // QA-05: se desenmascara por participante; la página nunca conoce el UX Lab ID antes de tiempo.
+    const idParticipacion = idParticipacionActual();
+    if (!idParticipacion) throw new Error('No se encontró la participación.');
     const justificacion = act58.validarJustificacion(val('act58Justificacion'));
-    if (!/^UXL-[A-HJ-NP-Z2-9]{8}$/.test(ux)) throw new Error('Ingresa un UX Lab ID con formato UXL-XXXXXXXX válido.');
-    const resultado = await api('POST', '/identidades/' + encodeURIComponent(ux) + '/desenmascarar',
-      { id_estudio: uuid, justificacion });
+    const resultado = await api('POST', '/participaciones/' + encodeURIComponent(idParticipacion) + '/desenmascarar',
+      { justificacion });
     R2.sensible = { clase: 'identidad', datos: act58.soloIdentidad(resultado) };
     goProto('act58resultado');
   }
@@ -3163,8 +3161,11 @@
           try {
             const protocolos = lista(await api('GET',
               '/estudios/' + encodeURIComponent(e.id_estudio) + '/protocolos'));
-            const ultimo = protocolos[0] || null; // API ordena por fecha_registro DESC.
-            return [e.id_estudio, ultimo];
+            // QA-15: se muestra la aprobación vigente si hay una; si no, la última registrada
+            // (la API ordena por fecha_registro DESC). Así una aprobación antigua no tapa a la vigente.
+            const hoy = new Date().toLocaleDateString('sv-SE', { timeZone: 'America/Santiago' });
+            const vigente = protocolos.find(p => act91CecEstado(p, hoy) === 'Vigente');
+            return [e.id_estudio, vigente || protocolos[0] || null];
           } catch (_) {
             return null; // Permiso o red: mostrar «No disponible», no «Pendiente».
           }
@@ -3196,6 +3197,16 @@
 
   function act80Esc(s) { return h(String(s == null ? '' : s)); }
 
+  // QA-15: estado de una aprobación según sus fechas, no solo «aprobado».
+  function act91CecEstado(p, hoy) {
+    if (!p || p.estado_cec !== 'aprobado') return p && p.estado_cec ? p.estado_cec : 'Sin estado';
+    const aprobacion = String(p.fecha_aprobacion_cec || '').slice(0, 10);
+    const vencimiento = String(p.fecha_vencimiento_cec || '').slice(0, 10);
+    if (aprobacion && aprobacion > hoy) return 'Aún no vigente';
+    if (vencimiento && vencimiento < hoy) return 'Vencida';
+    return 'Vigente';
+  }
+
   function act80Tabla() {
     const filas = act80Estado.datos.map(e => {
       const codigo = e.codigo_estudio || e.codigo;
@@ -3211,8 +3222,10 @@
             const hoy = new Intl.DateTimeFormat('en-CA', {
               timeZone: 'America/Santiago', year: 'numeric', month: '2-digit', day: '2-digit'
             }).format(new Date());
-            const estado = protocolo.estado_cec === 'aprobado' && vencimiento && vencimiento < hoy
-              ? 'Aprobación vencida' : (protocolo.estado_cec || 'Sin estado');
+            const vigencia = act91CecEstado(protocolo, hoy);
+            const estado = vigencia === 'Vencida' ? 'Aprobación vencida'
+              : vigencia === 'Aún no vigente' ? 'Aprobación aún no vigente'
+              : (protocolo.estado_cec || 'Sin estado');
             return estado.charAt(0).toUpperCase() + estado.slice(1) +
               (vencimiento ? ' · vence ' + vencimiento : '');
           })()
@@ -3435,7 +3448,7 @@
       }
       // U07: agregación sobre todas las participaciones del estudio, no solo
       // sobre la página de resultados. No consulta nombres ni identidades.
-      if (['Investigador', 'Asistente'].includes(S.role)) {
+      if (['Investigador', 'Asistente', 'Director'].includes(S.role)) {
         try {
           const resumen = await api('GET', '/estudios/' + encodeURIComponent(uuid) +
             '/participaciones/resumen-consentimientos');
@@ -3576,8 +3589,8 @@
   }
 
   async function act91CecAbrir(codigo) {
-    if (!R2.token || S.role !== 'Investigador') {
-      throw new Error('Solo un Investigador autorizado puede registrar aprobaciones.');
+    if (!R2.token || !['Investigador', 'Director'].includes(S.role)) {
+      throw new Error('Solo el Investigador responsable o el Director pueden registrar aprobaciones.');
     }
     if (!uuidDe(codigo)) {
       throw new Error('Selecciona un estudio válido.');
@@ -3587,10 +3600,20 @@
   }
 
   const act91CecVistaEstudios = R.c1;
-  R.c1 = () => act91CecVistaEstudios().replace(
-    /(<button class="lnk" data-act="stuEdit" data-id="([^"]+)">Editar<\/button>)/g,
-    '$1 · <button type="button" class="lnk" data-act="act91CecAbrir" data-id="$2">Aprobación CEC</button>'
-  );
+  R.c1 = () => {
+    const vista = act91CecVistaEstudios();
+    // El Director no tiene «Editar», pero también registra la aprobación del CEC y activa el estudio.
+    if (S.role === 'Director') {
+      return vista.replace(
+        /(<button class="lnk" data-act="stuVer" data-id="([^"]+)">Ver participantes<\/button>)/g,
+        '<button type="button" class="lnk" data-act="act91CecAbrir" data-id="$2">Aprobación CEC</button> · $1'
+      );
+    }
+    return vista.replace(
+      /(<button class="lnk" data-act="stuEdit" data-id="([^"]+)">Editar<\/button>)/g,
+      '$1 · <button type="button" class="lnk" data-act="act91CecAbrir" data-id="$2">Aprobación CEC</button>'
+    );
+  };
 
   const act91CecVistaEdicion = R.c2;
   R.c2 = () => act91CecVistaEdicion().replace(
@@ -3609,7 +3632,7 @@
         <td>${h(p.codigo_aprobacion_cec || '—')}</td>
         <td>${h(String(p.fecha_aprobacion_cec || '').slice(0, 10))}</td>
         <td>${h(String(p.fecha_vencimiento_cec || '').slice(0, 10))}</td>
-        <td>${h(p.estado_cec || '—')}</td>
+        <td>${h(act91CecEstado(p, new Date().toLocaleDateString('sv-SE', { timeZone: 'America/Santiago' })))}</td>
       </tr>
     `).join('');
 
@@ -3753,6 +3776,13 @@
         archivo.size > ACT91_CEC_MAX ||
         !/\.(pdf|jpe?g|png)$/i.test(archivo.name)) {
       toast('Adjunta un PDF, JPEG o PNG válido de hasta 10 MB.', 'err');
+      return;
+    }
+
+    // QA-01: la aprobación no puede tener fecha futura (el backend también lo rechaza).
+    const hoyLocal = new Date().toLocaleDateString('sv-SE', { timeZone: 'America/Santiago' });
+    if (aprobacion > hoyLocal) {
+      toast('La fecha de aprobación del CEC no puede ser posterior a hoy.', 'err');
       return;
     }
 
@@ -4006,7 +4036,7 @@
   R.c3 = () => {
     const html = act91LunesParticipantesOriginal();
     const estudio = STUDIES.find(s => s.id === S.ceId);
-    if (!R2.token || !['Investigador', 'Asistente'].includes(S.role) ||
+    if (!R2.token || !['Investigador', 'Asistente', 'Director'].includes(S.role) ||
         !estudio || S.tab === 's') return html;
     const resumen = act91LunesResumenEstudio === S.ceId ? act91LunesResumen : null;
     const resumenHtml = resumen ?
@@ -4034,7 +4064,7 @@
     e.preventDefault();
     e.stopImmediatePropagation();
     const estudio = STUDIES.find(s => s.id === S.ceId);
-    if (!R2.token || !['Investigador', 'Asistente'].includes(S.role) ||
+    if (!R2.token || !['Investigador', 'Asistente', 'Director'].includes(S.role) ||
         !estudio || estudio.e !== 'Activo' || estudio.cecOk !== true) {
       toast('Solo puedes registrar participantes en un estudio activo y aprobado.', 'err');
       return;
@@ -4091,5 +4121,188 @@
   }
   window.addEventListener('resize', act91LunesProgramarAyudas);
   act91LunesProgramarAyudas();
+
+  // ---------- QA-05: autorizaciones «ver datos personales» ----------
+  // El Investigador responsable pide para un participante de su estudio; el Director aprueba o rechaza.
+  // Reemplaza los pedidos de ejemplo del prototipo (AUTHS) por los reales.
+  const AUT_DIAS = 30;
+  const aut = { lista: [], participantes: [], estudio: '', pre: null };
+  AUTHS.length = 0; // nunca mostrar pedidos de ejemplo
+
+  const autHoy = () => new Date().toLocaleDateString('sv-SE', { timeZone: 'America/Santiago' });
+  function autMasDias(fecha, dias) {
+    const d = new Date(fecha + 'T12:00:00Z');
+    d.setUTCDate(d.getUTCDate() + dias);
+    return d.toISOString().slice(0, 10);
+  }
+  const AUT_ESTADO = { pendiente: 'Pendiente', aprobada: 'Aprobada', rechazada: 'Rechazada', vencida: 'Vencida' };
+  const AUT_CLASE = { pendiente: 'n', aprobada: 'ok', rechazada: 'err', vencida: 'err' };
+  const autPill = (e) => `<span class="pill ${AUT_CLASE[e] || 'n'}">${h(AUT_ESTADO[e] || e)}</span>`;
+  const autFecha = (v) => String(v || '').slice(0, 10) || '—';
+
+  async function autCargar() {
+    aut.lista = lista(await api('GET', '/autorizaciones'));
+    // El contador «Permisos por revisar» del inicio del Director usa AUTHS.
+    AUTHS.length = 0;
+    if (S.role === 'Director') {
+      aut.lista.filter(a => a.estado === 'pendiente').forEach(a => AUTHS.push({ st: 'pendiente' }));
+    }
+  }
+
+  async function autCargarParticipantes(codigoEstudio) {
+    aut.estudio = codigoEstudio;
+    aut.participantes = [];
+    const uuid = uuidDe(codigoEstudio);
+    if (!uuid) return;
+    const ps = lista(await api('GET', '/estudios/' + encodeURIComponent(uuid) + '/participaciones'));
+    aut.participantes = ps.filter(p => p.estado === 'activo');
+  }
+
+  function autTablaInvestigador() {
+    const filas = aut.lista.map(a => `<tr><td>${a.codigo_seudonimo ? `<code>${h(a.codigo_seudonimo)}</code>` : 'Todo el estudio'}</td>
+      <td>${h(a.codigo_estudio)}</td><td>${h(a.motivo)}</td><td>${h(autFecha(a.fecha_vencimiento))}</td>
+      <td>${autPill(a.estado)}</td><td>${h(a.autorizador || '—')}</td></tr>`).join('');
+    return `<div class="tw"><table><thead><tr><th>Participante</th><th>Estudio</th><th>Para qué</th>
+      <th>Hasta</th><th>Estado</th><th>Resolvió</th></tr></thead>
+      <tbody>${filas || '<tr><td colspan="6">Todavía no has pedido autorizaciones.</td></tr>'}</tbody></table></div>`;
+  }
+
+  function autVistaInvestigador() {
+    const hoy = autHoy();
+    const activos = STUDIES.filter(s => s.e === 'Activo' && s._uuid);
+    const estudio = aut.estudio || (aut.pre && aut.pre.estudio) || (activos[0] && activos[0].id) || '';
+    const opcionesEstudio = activos.map(s =>
+      `<option value="${h(s.id)}" ${s.id === estudio ? 'selected' : ''}>${h(s.id)} · ${h(s.n)}</option>`).join('');
+    const pre = aut.pre && aut.pre.codigo;
+    const opcionesPart = aut.participantes.map(p =>
+      `<option value="${h(p.id_participacion)}" ${p.codigo_seudonimo === pre ? 'selected' : ''}>${h(p.codigo_seudonimo)}</option>`).join('');
+    return shell('e6', `<div class="card wide"><h2 class="t">Permisos especiales</h2>
+      <p class="sub">Pide ver los datos personales de un participante de tus estudios. Lo aprueba el Director y dura como máximo ${AUT_DIAS} días.</p>
+      ${avisoD21}
+      <div class="grid2">
+        <div class="fld"><label for="autEstudio">Estudio *</label><select id="autEstudio">${opcionesEstudio || '<option value="">No tienes estudios activos</option>'}</select></div>
+        <div class="fld"><label for="autPart">Participante *</label><select id="autPart">${opcionesPart || '<option value="">Sin participantes activos</option>'}</select></div>
+        <div class="fld"><label for="autVence">Hasta cuándo *</label><input id="autVence" type="date" min="${hoy}" max="${autMasDias(hoy, AUT_DIAS)}" value="${autMasDias(hoy, 7)}"></div>
+      </div>
+      <div class="fld"><label for="autMotivo">¿Para qué lo necesitas? (mínimo 20 caracteres) *</label>
+        <textarea id="autMotivo" rows="2" placeholder="Ej.: llamar para reagendar la sesión del jueves"></textarea></div>
+      <div class="acts" style="margin-top:0"><span></span><button class="btn p" data-act="autPedir">Enviar pedido al Director</button></div>
+      <h3 style="font-size:16px;margin:20px 0 8px">Mis pedidos</h3>
+      ${autTablaInvestigador()}</div>`);
+  }
+
+  function autVistaDirector() {
+    const pendientes = aut.lista.filter(a => a.estado === 'pendiente');
+    const resueltos = aut.lista.filter(a => a.estado !== 'pendiente');
+    const filasP = pendientes.map(a => `<tr><td>${h(a.solicitante)}</td><td>${a.codigo_seudonimo ? `<code>${h(a.codigo_seudonimo)}</code>` : 'Todo el estudio'}</td>
+      <td>${h(a.codigo_estudio)}</td><td>${h(a.motivo)}</td><td>${h(autFecha(a.fecha_vencimiento))}</td>
+      <td style="min-width:220px"><input id="autDec-${h(a.id_autorizacion)}" placeholder="Motivo de tu decisión (mín. 10)" aria-label="Motivo de la decisión">
+      <div style="margin-top:6px"><button class="lnk" data-act="autDec" data-id="${h(a.id_autorizacion)}" data-v="aprobar">Aprobar</button> ·
+      <button class="lnk" data-act="autDec" data-id="${h(a.id_autorizacion)}" data-v="rechazar">Rechazar</button></div></td></tr>`).join('');
+    const filasR = resueltos.map(a => `<tr><td>${h(a.solicitante)}</td><td>${a.codigo_seudonimo ? `<code>${h(a.codigo_seudonimo)}</code>` : 'Todo el estudio'}</td>
+      <td>${h(a.codigo_estudio)}</td><td>${h(a.motivo)}</td><td>${h(autFecha(a.fecha_vencimiento))}</td>
+      <td>${autPill(a.estado)}</td><td>${h(a.autorizador || '—')}</td></tr>`).join('');
+    return shell('e6', `<div class="card wide"><h2 class="t">Permisos especiales</h2>
+      <p class="sub">Pedidos de los Investigadores para ver datos personales. Solo tú los apruebas; cada decisión queda en el registro de actividad con su motivo.</p>
+      <h3 style="font-size:16px;margin:12px 0 8px">Por revisar (${pendientes.length})</h3>
+      <div class="tw"><table><thead><tr><th>Pedido por</th><th>Participante</th><th>Estudio</th><th>Para qué</th><th>Hasta</th><th>Decisión</th></tr></thead>
+      <tbody>${filasP || '<tr><td colspan="6">No hay pedidos por revisar.</td></tr>'}</tbody></table></div>
+      <h3 style="font-size:16px;margin:20px 0 8px">Historial</h3>
+      <div class="tw"><table><thead><tr><th>Pedido por</th><th>Participante</th><th>Estudio</th><th>Para qué</th><th>Hasta</th><th>Estado</th><th>Resolvió</th></tr></thead>
+      <tbody>${filasR || '<tr><td colspan="7">Todavía no hay pedidos resueltos.</td></tr>'}</tbody></table></div></div>`);
+  }
+
+  const autRPrevio = R.e6;
+  R.e6 = () => {
+    if (R2.token && S.role === 'Investigador') return autVistaInvestigador();
+    if (R2.token && S.role === 'Director') return autVistaDirector();
+    return autRPrevio();
+  };
+
+  const autGoAnterior = go;
+  go = function (id) {
+    if (id === 'e6' && R2.token && ['Investigador', 'Director'].includes(S.role)) {
+      return conEspera(async () => {
+        try {
+          await autCargar();
+          if (S.role === 'Investigador') {
+            const activos = STUDIES.filter(s => s.e === 'Activo' && s._uuid);
+            const estudio = (aut.pre && aut.pre.estudio) || aut.estudio || (activos[0] && activos[0].id);
+            if (estudio) await autCargarParticipantes(estudio);
+          }
+        } catch (err) {
+          toast(err.mensaje || err.message || 'No se pudieron cargar los permisos.', 'err');
+        }
+        goProto('e6');
+      });
+    }
+    return autGoAnterior.apply(this, arguments);
+  };
+
+  // Al ingresar, el Director ve en su inicio cuántos pedidos tiene por revisar.
+  const autCargarEstudiosOriginal = cargarEstudios;
+  cargarEstudios = async function () {
+    const r = await autCargarEstudiosOriginal.apply(this, arguments);
+    if (R2.token && S.role === 'Director') { try { await autCargar(); } catch (_) { /* el inicio se muestra igual */ } }
+    return r;
+  };
+
+  document.addEventListener('change', e => {
+    if (e.target?.id !== 'autEstudio') return;
+    const codigo = e.target.value;
+    aut.pre = null;
+    conEspera(async () => {
+      try { await autCargarParticipantes(codigo); } catch (err) { toast(err.mensaje || 'No se pudieron cargar los participantes.', 'err'); }
+      goProto('e6');
+    });
+  }, true);
+
+  document.addEventListener('click', e => {
+    const boton = e.target.closest('[data-act="autPedir"], [data-act="autDec"], [data-act="autPedirFicha"]');
+    if (!boton) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    if (ocupado) return;
+    const accion = boton.dataset.act;
+
+    if (accion === 'autPedirFicha') {
+      aut.pre = { estudio: R2.estudioParticipacion.get(S.ficha) || S.ceId, codigo: S.ficha };
+      aut.estudio = aut.pre.estudio;
+      go('e6');
+      return;
+    }
+
+    let listo = '';
+    conEspera(async () => {
+      try {
+        if (accion === 'autPedir') {
+          const idParticipacion = val('autPart');
+          const motivo = val('autMotivo');
+          const vence = val('autVence');
+          if (!idParticipacion) throw new Error('Elige un participante.');
+          if (motivo.length < 20) throw new Error('Escribe para qué lo necesitas (al menos 20 caracteres).');
+          const hoy = autHoy();
+          if (!vence || vence < hoy || vence > autMasDias(hoy, AUT_DIAS)) {
+            throw new Error(`La fecha de término debe estar entre hoy y ${AUT_DIAS} días más.`);
+          }
+          await api('POST', '/autorizaciones', { id_participacion: idParticipacion, motivo, fecha_vencimiento: vence });
+          aut.pre = null;
+          listo = 'Pedido enviado al Director. Aparece en «Mis pedidos» como pendiente.';
+        } else {
+          const motivo = val('autDec-' + boton.dataset.id);
+          if (motivo.length < 10) throw new Error('Escribe el motivo de tu decisión (al menos 10 caracteres).');
+          await api('PATCH', '/autorizaciones/' + encodeURIComponent(boton.dataset.id), { decision: boton.dataset.v, motivo });
+          listo = boton.dataset.v === 'aprobar' ? 'Autorización aprobada.' : 'Pedido rechazado.';
+        }
+        await autCargar();
+      } catch (err) {
+        toast(err.mensaje || err.message || 'No se pudo completar la operación.', 'err');
+      }
+    }).then(() => {
+      if (!listo) return;
+      goProto('e6');
+      toast(listo, 'ok');
+    });
+  }, true);
   
 })();

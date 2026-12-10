@@ -17,7 +17,9 @@ module.exports = () => {
     requierePermiso({ recurso: 'protocolo', accion: 'leer', permisoEstudio: 'puede_consultar' }), c.listar);
 
   r.post('/', marcarAuditoria('protocolo', 'crear'),
-    requierePermiso({ recurso: 'protocolo', accion: 'crear', permisoEstudio: 'puede_modificar' }),
+    // 'actualizar': lo tienen el Investigador responsable (con puede_modificar) y el Director (global),
+    // tal como dice la matriz de permisos («registrar la aprobación del CEC»).
+    requierePermiso({ recurso: 'protocolo', accion: 'actualizar', permisoEstudio: 'puede_modificar' }),
     subirEvidencia, c.registrar);
 
   return r;

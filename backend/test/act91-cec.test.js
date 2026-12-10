@@ -34,3 +34,9 @@ test('CEC: faltan código o fechas, o la fecha no tiene formato, responde 400', 
   assert.throws(() => validar({ ...base, fecha_aprobacion_cec: '20-11-2026' }, PNG), (e) => e.codigo === 'SOLICITUD_INVALIDA');
   assert.throws(() => validar({ ...base, version: '' }, PNG), (e) => e.codigo === 'SOLICITUD_INVALIDA');
 });
+test('QA-01: aprobación con fecha posterior a hoy responde 400; hoy mismo se acepta', () => {
+  const hoy = '2026-12-10';
+  assert.throws(() => validar({ ...base, fecha_aprobacion_cec: '2026-12-11', fecha_vencimiento_cec: '2027-12-11' }, PNG, hoy),
+    (e) => e.codigo === 'SOLICITUD_INVALIDA' && /posterior a hoy/.test(e.message));
+  assert.strictEqual(validar({ ...base, fecha_aprobacion_cec: hoy, fecha_vencimiento_cec: '2027-12-10' }, PNG, hoy).aprobacion, hoy);
+});

@@ -102,6 +102,7 @@ async function tieneProtocoloAprobadoVigente(idEstudio) {
   const { rows } = await db.query(
     `SELECT 1 FROM ethics_schema.protocolo_version
       WHERE id_estudio = $1 AND estado_cec = 'aprobado'
+        AND fecha_aprobacion_cec <= CURRENT_DATE
         AND (fecha_vencimiento_cec IS NULL OR fecha_vencimiento_cec >= CURRENT_DATE) LIMIT 1`, [idEstudio]);
   return rows.length > 0;
 }

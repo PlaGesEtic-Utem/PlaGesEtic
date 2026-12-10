@@ -22,6 +22,14 @@ FROM (VALUES
   ('Director','protocolo','leer','global'),
   ('Director','protocolo','actualizar','global'),        -- registrar la aprobación del CEC
   ('Director','participacion','leer','global'),          -- solo seudónimos
+  -- El Director también inscribe participantes y registra su consentimiento (decisión del líder, 10-12-2026).
+  ('Director','documento_consentimiento','leer','global'),
+  ('Director','identidad','crear','global'),
+  ('Director','representacion','crear','global'),
+  ('Director','participacion','crear','global'),
+  ('Director','participacion','actualizar','global'),
+  ('Director','consentimiento','crear','global'),
+  ('Director','consentimiento','leer','global'),
   ('Director','membresia','leer','global'),
   ('Director','identidad','leer','global'),              -- desenmascarar, siempre con justificación
   ('Director','contacto_participante','leer','global'),   -- contacto de un participante, con motivo (D8, D12)
@@ -36,7 +44,6 @@ FROM (VALUES
   ('Soporte','usuario','crear','global'),
   ('Soporte','usuario','leer','global'),
   ('Soporte','usuario','actualizar','global'),           -- bloquear, contraseña temporal, reiniciar MFA
-  ('Soporte','autorizacion','crear','global'),           -- solicitar
   ('Soporte','registro_datos','crear','estudio'),        -- solo con autorización aprobada y vigente
 
   -- ---------- Investigador: sus estudios ----------
@@ -72,6 +79,7 @@ FROM (VALUES
   ('Investigador','exportacion','leer','estudio'),
   ('Investigador','exportacion','descargar','estudio'),
   ('Investigador','exportacion','aprobar','estudio'),    -- las del Estudiante
+  ('Investigador','autorizacion','crear','global'),     -- QA-05: pide «ver datos personales» de sus participantes
   ('Investigador','autorizacion','leer','estudio'),
   ('Investigador','autorizacion','aprobar','estudio'),   -- de sus estudios, salvo ver_identidad
 
@@ -94,7 +102,6 @@ FROM (VALUES
   ('Asistente','registro_datos','leer','estudio'),
   ('Asistente','registro_datos','actualizar','estudio'),
   ('Asistente','registro_datos','descargar','estudio'),
-  ('Asistente','autorizacion','crear','global'),
 
   -- ---------- Estudiante: datos sin nombres de sus estudios ----------
   ('Estudiante','estudio','leer','estudio'),
@@ -105,7 +112,6 @@ FROM (VALUES
   ('Estudiante','exportacion','crear','estudio'),        -- queda «solicitada» hasta que la apruebe el Investigador
   ('Estudiante','exportacion','leer','estudio'),
   ('Estudiante','exportacion','descargar','estudio'),
-  ('Estudiante','autorizacion','crear','global'),
 
   -- ---------- Invitado: solo lectura, con fecha de término ----------
   ('Invitado','estudio','leer','estudio'),

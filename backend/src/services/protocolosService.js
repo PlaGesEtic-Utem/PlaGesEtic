@@ -22,8 +22,13 @@ function fecha(valor, campo) {
   return v;
 }
 
+/** Fecha de hoy en Chile (AAAA-MM-DD), la misma zona que usa la base. */
+function hoyEnChile() {
+  return new Date().toLocaleDateString('sv-SE', { timeZone: 'America/Santiago' });
+}
+
 /** Valida los campos y la evidencia. No toca la base: se puede probar sin ella. */
-function validar(cuerpo = {}, archivo) {
+function validar(cuerpo = {}, archivo, hoy = hoyEnChile()) {
   const version = typeof cuerpo.version === 'string' ? cuerpo.version.trim() : '';
   if (!VERSION_RE.test(version)) {
     throw errores.solicitudInvalida('«version» es obligatoria: hasta 20 caracteres (letras, números, punto, guion).');
@@ -34,6 +39,10 @@ function validar(cuerpo = {}, archivo) {
   }
   const aprobacion = fecha(cuerpo.fecha_aprobacion_cec, 'fecha_aprobacion_cec');
   const vencimiento = fecha(cuerpo.fecha_vencimiento_cec, 'fecha_vencimiento_cec');
+  // QA-01: una aprobación que todavía no ocurre no se puede registrar.
+  if (aprobacion > hoy) {
+    throw errores.solicitudInvalida('La fecha de aprobación del CEC no puede ser posterior a hoy.');
+  }
   if (vencimiento <= aprobacion) {
     throw errores.solicitudInvalida('La fecha de vencimiento debe ser posterior a la de aprobación.');
   }

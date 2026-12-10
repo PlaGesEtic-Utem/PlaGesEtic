@@ -811,9 +811,9 @@ bid:()=>shell('bdir',`<div class="card"><h2 class="t">Datos personales del parti
  <div class="acts"><span></span>${btn('Cerrar y volver','a3')}</div></div>`),
 brest:()=>shell('brest',`<div class="card"><h2 class="t">Acceso restringido</h2>
  ${S.role==='Invitado'?'<p class="sub">Esta sección tiene datos de participantes y tu rol no puede verla.</p><div class="acts"><span></span>'+btn('Volver al panel','a3')+'</div>':
- `<p class="sub">Para ver los datos personales de un participante necesitas un permiso especial <b>«Ver datos personales»</b> aprobado por el Director. Este intento quedó guardado en el registro de actividad.</p>
+ `<p class="sub">Los datos personales de los participantes solo los ve el Director, o el Investigador responsable con una autorización aprobada por el Director. Este intento quedó guardado en el registro de actividad.</p>
  <div class="msg info">${S.role==='Estudiante'?'Sí puedes ver la lista de participantes (con sus códigos) desde «Mis estudios».':'Soporte ayuda con las cuentas; no ve datos de los estudios sin un permiso especial.'}</div>
- <div class="acts">${btn('Volver al panel','a3','s')}${btn('Pedir permiso especial','e6')}</div>`}</div>`),
+ <div class="acts">${btn('Volver al panel','a3','s')}</div>`}</div>`),
 
 c1:()=>{const inv=S.role==='Investigador',dir=S.role==='Director';
  return shell('c1',`<div class="card wide">${inv?steps(SC,0):''}<div class="top" style="margin:0 0 12px"><div><h2 class="t">${dir?'Todos los estudios':inv?'Mis estudios':S.role==='Invitado'?'Información del estudio':'Mis estudios'}</h2><p class="sub" style="margin:0">${inv?'Ves solo los estudios de los que eres responsable.':dir?'Todos los estudios del Observatorio.':'Ves solo los estudios en los que participas.'}</p></div>${inv?btn('+ Nuevo estudio','c2'):''}</div>
@@ -885,7 +885,7 @@ function go(id){
   if(id==='a1'){S.err=false}
   if(id==='b1'){S.study=null;S.code=null;S.dec={};S.read=false}
   if(id==='d3'){S.exp=null}
-  if(id==='b1'&&!['Investigador','Asistente'].includes(S.role)){id=S.role==='Director'?'bdir':'brest'}
+  if(id==='b1'&&!['Investigador','Asistente','Director'].includes(S.role)){id='brest'}
   cur=id;location.hash=id;render();window.scrollTo(0,0);
 }
 function render(){
@@ -909,6 +909,8 @@ const AUTHS=[{id:1,u:'test_estudiante',t:'ver_identidad',e:'UX-2026-07',m:'Conta
 const AUD=[['06/10/2026 09:12','test_director','desenmascarar','identidad','UX-2026-07','exito','Auditoría ética solicitada por el CEC'],['06/10/2026 09:05','test_estudiante','leer','identidad','UX-2026-07','error','—'],['05/10/2026 18:40','test_investigador','exportar','exportacion','UX-2026-07','exito','—'],['05/10/2026 16:02','test_asistente','crear','registro_datos','UX-2026-07','exito','—'],['05/10/2026 15:30','—','login_fallido','usuario','—','error','—'],['05/10/2026 15:29','test_soporte','login_exitoso','usuario','—','exito','—']];
 const pill=(e)=>{const m={realizada:'ok',programada:'n',cancelada:'err',no_asistio:'warn',solicitada:'warn',aprobada:'ok',lista:'ok',procesando:'n',rechazada:'err',vencida:'n',pendiente:'warn',exito:'ok',error:'err'};return `<span class="pill ${m[e]||'n'}">${(window.PL&&PL[e])||e}</span>`};
 const canOp=()=>['Investigador','Asistente'].includes(S.role);
+// Inscribir participantes: también el Director.
+const canReg=()=>['Investigador','Asistente','Director'].includes(S.role);
 const canContact=()=>['Investigador','Director'].includes(S.role);
 const CONTACT={'P-7K3QX9':{n:'Camila Rojas Soto (ficticia)',m:'camila.rojas@correo.cl',t:'+56 9 8123 4567'},'P-M2R8TD':{n:'Tomás Fuentes Vera (ficticio, menor)',m:'—',t:'—',rep:{n:'Paula Vera Muñoz (ficticia)',rel:'Madre',m:'paula.vera@correo.cl',t:'+56 9 7654 3210'}},'P-Q4ZL6W':{n:'Diego Morales Pinto (ficticio)',m:'diego.morales@correo.cl',t:'+56 9 6234 1098'},'P-H9C2XN':{n:'Javiera Lagos Ríos (ficticia)',m:'javiera.lagos@correo.cl',t:'+56 9 5345 6789'}};
 
@@ -1103,13 +1105,13 @@ const ICON_OF={a3:'home',c1:'folder',b1:'userplus',d2:'file',d1:'upload',d3:'dow
 
 /* Nombres simples en el menú */
 Object.assign(MENU,{
- Director:[['Inicio','a3'],['Todos los estudios','c1'],['Equipo y roles','e1'],['Permisos especiales','e6'],['Registro de actividad','e5'],['Ver datos personales','bdir']],
- Soporte:[['Inicio','a3'],['Cuentas de usuario','e3'],['Pedir permiso especial','e6'],['Participantes','brest']],
+ Director:[['Inicio','a3'],['Todos los estudios','c1'],['Registrar participante','b1'],['Equipo y roles','e1'],['Permisos especiales','e6'],['Registro de actividad','e5'],['Ver datos personales','bdir']],
+ Soporte:[['Inicio','a3'],['Cuentas de usuario','e3'],['Participantes','brest']],
  Investigador:[['Inicio','a3'],['Mis estudios','c1'],['Registrar participante','b1'],['Archivos','d2'],['Descargas de datos','d6'],['Permisos especiales','e6'],['Plantilla de carga','e7']],
- Asistente:[['Inicio','a3'],['Mis estudios','c1'],['Registrar participante','b1'],['Archivos','d2'],['Plantilla de carga','e7'],['Pedir permiso especial','e6']],
- Estudiante:[['Inicio','a3'],['Mis estudios','c1'],['Archivos','d2'],['Pedir datos','d3'],['Mis descargas de datos','d6'],['Pedir permiso especial','e6']],
+ Asistente:[['Inicio','a3'],['Mis estudios','c1'],['Registrar participante','b1'],['Archivos','d2'],['Plantilla de carga','e7']],
+ Estudiante:[['Inicio','a3'],['Mis estudios','c1'],['Archivos','d2'],['Pedir datos','d3'],['Mis descargas de datos','d6']],
  Invitado:[['Inicio','a3'],['Información del estudio','c1']]});
-Object.assign(QUICK,{Director:['c1','e6','e5','e1'],Soporte:['e3','e6'],Investigador:['b1','c1','d1','d6'],Asistente:['b1','c1','d1','e7'],Estudiante:['c1','d2','d3','d6'],Invitado:['c1']});
+Object.assign(QUICK,{Director:['c1','e6','e5','e1'],Soporte:['e3'],Investigador:['b1','c1','d1','d6'],Asistente:['b1','c1','d1','e7'],Estudiante:['c1','d2','d3','d6'],Invitado:['c1']});
 Object.assign(LBL,{c1:['Mis estudios','Entra a un estudio y ve sus participantes y sesiones'],b1:['Registrar participante','Inscribe a una persona y anota si acepta participar'],d1:['Subir archivo','Sube lo que se grabó o midió en una sesión'],d2:['Archivos','Revisa los archivos del estudio'],d3:['Pedir datos','Descarga datos sin nombres para analizarlos'],d6:['Descargas de datos','Revisa el estado de las solicitudes'],bdir:['Ver datos personales','Solo en casos excepcionales y con motivo'],brest:['Participantes','Tu rol no ve datos personales'],e1:['Equipo y roles','Crea cuentas y cambia roles'],e3:['Cuentas de usuario','Bloquea, desbloquea y recupera cuentas'],e5:['Registro de actividad','Quién hizo qué y cuándo'],e6:['Permisos especiales','Pide o aprueba accesos extra'],e7:['Plantilla de carga','Planilla para inscribir a muchas personas']});
 SB.splice(0,SB.length,'Datos','Estudio','Leer documento','Decisión','Listo');
 SC.splice(0,SC.length,'Estudios','Datos del estudio','Participantes','Equipo');
@@ -1323,7 +1325,7 @@ Object.assign(HELP,{
 
 Object.assign(R,{
 /* ---------- 1. Aprobación ética antes del registro ---------- */
-b0:()=>{if(!canOp())return R.brest();
+b0:()=>{if(!canReg())return R.brest();
  const pick=S.b0pick||S.study;
  return shell('b1',`<div class="card">${steps(SB,0)}<h2 class="t">¿En qué estudio participará?</h2><p class="sub">Solo puedes inscribir personas en estudios <b>activos</b> y con <b>aprobación vigente del Comité de Ética</b>.</p>
  <div class="opts" style="grid-template-columns:1fr">${STUDIES.map(s=>{const ok=s.e==='Activo'&&s.cecOk;return `<button class="opt ${pick===s.id?'sel':''}" ${ok?`data-act="b0pick" data-id="${s.id}"`:'disabled style="opacity:.55;cursor:not-allowed"'}><b>${s.id} · ${s.n}</b><span>${ok?'✓ Activo · '+s.cec:'✕ '+(s.e==='Cerrado'?'Estudio cerrado':'Falta la aprobación ética: no se pueden inscribir personas')}</span></button>`}).join('')}</div>
@@ -1409,7 +1411,7 @@ go=function(id){
   if(id==='d1'&&!S.fstudy)id='d2';
   if(id==='b1d'){S._b0=true;go('b1');const a=S.alta||{};Object.keys(a).forEach(k=>{const el=document.getElementById(k);if(el)el.value=a[k]});return}
   if(id==='b5'&&!S.recons&&S.study&&!S.code)S.code=rnd('P');
-  if(id==='b1'&&canOp()){
+  if(id==='b1'&&canReg()){
     if(!S._b0){S.b0pick=null;S.study=null;return goV22('b0')}
     const st=S.study;S._b0=false;goV22('b1');S.study=st;render();return}
   
