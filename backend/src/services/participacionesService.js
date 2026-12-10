@@ -15,6 +15,7 @@
 const db = require('../config/db');
 const repo = require('../repositories/participacionesRepository');
 const identidadesRepo = require('../repositories/identidadesRepository');
+const estudiosRepo = require('../repositories/estudiosRepository');
 const { ErrorApi, errores } = require('../utils/errores');
 const {
   generarCodigoSeudonimo,
@@ -138,6 +139,14 @@ async function inscribir(idEstudio, cuerpo = {}) {
             throw conflicto(
               'ESTUDIO_NO_ACTIVO',
               'Solo se puede inscribir en un estudio activo (con protocolo aprobado por el CEC).'
+            );
+          }
+
+          // QA-02: un estudio activo con la aprobación del CEC vencida no suma personas nuevas.
+          if (!(await estudiosRepo.tieneProtocoloAprobadoVigente(idEstudio))) {
+            throw conflicto(
+              'CEC_VENCIDO',
+              'La aprobación del Comité de Ética no está vigente. Registra una aprobación vigente para seguir inscribiendo.'
             );
           }
 

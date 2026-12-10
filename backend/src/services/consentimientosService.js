@@ -20,6 +20,10 @@
 const db = require('../config/db');
 const repo = require('../repositories/consentimientosRepository');
 const participacionesRepo = require('../repositories/participacionesRepository');
+const estudiosRepo = require('../repositories/estudiosRepository');
+
+const CEC_VENCIDO_MSG =
+  'La aprobación del Comité de Ética no está vigente. Registra una aprobación vigente para seguir registrando consentimientos.';
 const almacenamiento = require('../utils/almacenamiento');
 const { ErrorApi, errores } = require('../utils/errores');
 
@@ -215,6 +219,14 @@ async function registrar(
           'PARTICIPACION_RETIRADA',
           'La participación está retirada: no admite nuevos consentimientos.'
         );
+      }
+
+      // QA-02: con el CEC vencido no se acepta a nadie; negar sí se puede registrar.
+      if (
+        d.tipoEvento === 'aceptar' &&
+        !(await estudiosRepo.tieneProtocoloAprobadoVigente(p.id_estudio))
+      ) {
+        throw conflicto('CEC_VENCIDO', CEC_VENCIDO_MSG);
       }
 
       if (
@@ -551,6 +563,14 @@ async function registrarEvento(
           'ESTUDIO_CERRADO',
           'El estudio está cerrado: solo se admite el retiro del consentimiento.'
         );
+      }
+
+      // QA-02: reconsentir con el CEC vencido no corre; retirar siempre se permite.
+      if (
+        d.tipoEvento === 'reconsentir' &&
+        !(await estudiosRepo.tieneProtocoloAprobadoVigente(p.id_estudio))
+      ) {
+        throw conflicto('CEC_VENCIDO', CEC_VENCIDO_MSG);
       }
 
       const ultimo = await repo.ultimoEvento(
