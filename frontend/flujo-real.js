@@ -3163,8 +3163,11 @@
           try {
             const protocolos = lista(await api('GET',
               '/estudios/' + encodeURIComponent(e.id_estudio) + '/protocolos'));
-            const ultimo = protocolos[0] || null; // API ordena por fecha_registro DESC.
-            return [e.id_estudio, ultimo];
+            // QA-15: se muestra la aprobación vigente si hay una; si no, la última registrada
+            // (la API ordena por fecha_registro DESC). Así una aprobación antigua no tapa a la vigente.
+            const hoy = new Date().toLocaleDateString('sv-SE', { timeZone: 'America/Santiago' });
+            const vigente = protocolos.find(p => act91CecEstado(p, hoy) === 'Vigente');
+            return [e.id_estudio, vigente || protocolos[0] || null];
           } catch (_) {
             return null; // Permiso o red: mostrar «No disponible», no «Pendiente».
           }
@@ -3196,6 +3199,16 @@
 
   function act80Esc(s) { return h(String(s == null ? '' : s)); }
 
+  // QA-15: estado de una aprobación según sus fechas, no solo «aprobado».
+  function act91CecEstado(p, hoy) {
+    if (!p || p.estado_cec !== 'aprobado') return p && p.estado_cec ? p.estado_cec : 'Sin estado';
+    const aprobacion = String(p.fecha_aprobacion_cec || '').slice(0, 10);
+    const vencimiento = String(p.fecha_vencimiento_cec || '').slice(0, 10);
+    if (aprobacion && aprobacion > hoy) return 'Aún no vigente';
+    if (vencimiento && vencimiento < hoy) return 'Vencida';
+    return 'Vigente';
+  }
+
   function act80Tabla() {
     const filas = act80Estado.datos.map(e => {
       const codigo = e.codigo_estudio || e.codigo;
@@ -3211,8 +3224,10 @@
             const hoy = new Intl.DateTimeFormat('en-CA', {
               timeZone: 'America/Santiago', year: 'numeric', month: '2-digit', day: '2-digit'
             }).format(new Date());
-            const estado = protocolo.estado_cec === 'aprobado' && vencimiento && vencimiento < hoy
-              ? 'Aprobación vencida' : (protocolo.estado_cec || 'Sin estado');
+            const vigencia = act91CecEstado(protocolo, hoy);
+            const estado = vigencia === 'Vencida' ? 'Aprobación vencida'
+              : vigencia === 'Aún no vigente' ? 'Aprobación aún no vigente'
+              : (protocolo.estado_cec || 'Sin estado');
             return estado.charAt(0).toUpperCase() + estado.slice(1) +
               (vencimiento ? ' · vence ' + vencimiento : '');
           })()
@@ -3619,7 +3634,7 @@
         <td>${h(p.codigo_aprobacion_cec || '—')}</td>
         <td>${h(String(p.fecha_aprobacion_cec || '').slice(0, 10))}</td>
         <td>${h(String(p.fecha_vencimiento_cec || '').slice(0, 10))}</td>
-        <td>${h(p.estado_cec || '—')}</td>
+        <td>${h(act91CecEstado(p, new Date().toLocaleDateString('sv-SE', { timeZone: 'America/Santiago' })))}</td>
       </tr>
     `).join('');
 
