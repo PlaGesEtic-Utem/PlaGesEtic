@@ -36,7 +36,7 @@ const ESTADO_DE_EVENTO = {
 
 const DESDE_ESTADO = {
   negar: ['otorgado'],
-  retirar: ['otorgado'],
+  retirar: ['otorgado', 'pendiente_reconsentir'], // QA-03: retirarse siempre es posible, también durante una enmienda.
   reconsentir: ['negado', 'pendiente_reconsentir'],
 };
 
